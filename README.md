@@ -1,10 +1,29 @@
-# multiverse
+# Multiverse
 
-A multiverse app
+A Flutter application. Planned A2UI and Genkit integrations use their
+Flutter/Dart packages from pub.dev. This repository does not configure Firebase,
+Cloud Functions, or Hosting.
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
+Install the Flutter SDK, then resolve the checked-in package versions:
+
+```sh
+flutter pub get
+```
+
+Run the local gates from the repository root:
+
+```sh
+./scripts/check.sh docs
+./scripts/check.sh flutter
+./scripts/check.sh all
+```
+
+`all` runs common Git whitespace/Bash checks and the Flutter format, analyze,
+and test checks. See [the engineering workflow](docs/engineering/workflow.md)
+for profile selection and the PLAN, validation, review, and human approval
+process.
 
 A few resources to get you started if this is your first Flutter project:
 

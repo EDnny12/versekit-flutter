@@ -309,8 +309,8 @@ changes prevent a verifiable boundary, stop affected writers and report pending.
 
 ## Task input and size
 
-Read the relevant [README sections](../../README.md#development-guidelines) and
-the original requirement. Keep existing PRDs in place and link to them.
+Read the relevant [agent instructions](../../AGENTS.md), project setup, and the
+original requirement. Keep existing PRDs in place and link to them.
 For changes spanning contracts/layers, privacy, persistence, concurrency, or
 scope that is difficult to track, use the [template](../specs/_template.md) at
 `docs/specs/<task-name>.md`. Reuse an existing document if it already contains
@@ -381,16 +381,11 @@ written after implementation must not silently replace the original requirement.
 
 ## Skill selection
 
-Select by change and risk, not keyword matching. Read only applicable skills;
-record their names and purpose without copying their instructions.
-
-| Change | Existing references |
-| --- | --- |
-| Flutter business logic/data/state | [Architecture](../../.agents/skills/flutter-apply-architecture-best-practices/SKILL.md), [analysis](../../.agents/skills/dart-run-static-analysis/SKILL.md), [unit tests](../../.agents/skills/dart-add-unit-test/SKILL.md). |
-| Mobile UI | If `.agents/skills/flutter-ui-ux/SKILL.md` exists, use it; also select installed [responsive layout](../../.agents/skills/flutter-build-responsive-layout/SKILL.md), [layout fixes](../../.agents/skills/flutter-fix-layout-issues/SKILL.md), and [widget tests](../../.agents/skills/flutter-add-widget-test/SKILL.md) as relevant. Use [liquid glass](../../.agents/skills/liquid-glass-widgets/SKILL.md) when implementing those components. |
-| UX and interface copy | If `.agents/skills/principles-ux-ui/SKILL.md` exists, use it as relevant; use [UX writing](../../.agents/skills/ux-writing/SKILL.md) for interface copy. |
-| Flutter routing, localization, JSON, or HTTP | Select the corresponding installed [routing](../../.agents/skills/flutter-setup-declarative-routing/SKILL.md), [localization](../../.agents/skills/flutter-setup-localization/SKILL.md), [JSON serialization](../../.agents/skills/flutter-implement-json-serialization/SKILL.md), or [HTTP](../../.agents/skills/flutter-use-http-package/SKILL.md) skill. |
-| Prompt design | Use [prompt engineering](../../.agents/skills/ai-prompt-engineering-best-practices/SKILL.md); follow the app's existing contracts and tests. |
+Select skills by task applicability and risk, not keyword matching. Inspect
+the full [local skill-routing catalog](skill-routing.md), read every `SKILL.md`
+that materially applies, and record its name and purpose without copying its
+instructions. The catalog covers all installed skills, including the A2UI and
+Genkit Dart integration guidance.
 
 Reuse `flutter_test` and the project's fakes; skill examples do not require
 installing Mockito, another runner, or an MCP.
@@ -410,14 +405,15 @@ absent a bounded, authorized need.
   context owns those decisions: return the affected part to PLAN before dependent
   work, or issue a corrected handoff; replace the writer when its model, effort,
   or task boundary must change.
-- Follow the scope and [existing conventions](../../README.md#development-guidelines).
+- Follow the scope and conventions in [AGENTS.md](../../AGENTS.md) and the
+  [Flutter architecture skill](../../.agents/skills/flutter-apply-architecture-best-practices/SKILL.md) when relevant.
   Reuse components, contracts, failures, and use cases; avoid unrelated changes.
 - Add tests that protect behavior, not tests that merely repeat the implementation.
   Run targeted tests during development.
-- When models/providers or ARB files change, use the
-  [documented codegen](../../README.md#getting-started):
-  `dart run build_runner build` or `flutter gen-l10n`, respectively. Review
-  generated files alongside their sources; do not edit generated files manually.
+- If a task adds or changes code generation or localization configuration, use
+  the generator documented by that dependency/configuration and review generated
+  files with their sources; do not edit generated files manually. This project
+  currently has no configured `build_runner` or generated localization setup.
 - Record deviations and decisions. If product requirements, quotas, consent, or
   privacy change, return to PLAN for the affected part.
 - When resuming, read the requirement, decisions, and latest status first;
@@ -451,8 +447,7 @@ From the repository root, select explicit profiles; profiles can be combined:
 ```sh
 ./scripts/check.sh docs
 ./scripts/check.sh flutter
-./scripts/check.sh functions rules hosting
-./scripts/check.sh --base <task-base-commit> flutter functions
+./scripts/check.sh --base <task-base-commit> flutter
 ./scripts/check.sh all
 ```
 
@@ -467,29 +462,22 @@ checkout; it does not filter out the user's existing changes by authorship.
 | Every profile | `git diff --check` against the base and `bash -n scripts/check.sh`. Git excludes untracked files from that diff: review them explicitly during REVIEW. |
 | `docs` | Common checks only; manually review documentation links, commands, and consistency. |
 | `flutter` | Non-writing format check of changed/new Dart files, `flutter analyze --no-pub`, `flutter test --no-pub`. For Flutter code/tests or Dart dependencies/configuration. |
-| `functions` | Lint and `npm --prefix functions test`; the test command already compiles TypeScript. For backend code and its tests/dependencies. |
-| `rules` | `npm --prefix functions run test:rules`, using the explicit test project already configured. For rules, authorization, transactions, quotas, or persistence; complements `functions` for relevant backend changes. |
-| `hosting` | `node --test test/hosting/*.mjs`. For Hosting, headers, or profile contracts. Host web tests under Functions also require `functions`. |
-| `all` | All profiles above; excludes native validation, codegen, and complete functional acceptance. |
+| `all` | Common checks plus the Flutter profile; excludes native validation, codegen, and complete functional acceptance. |
 
-Functions/rules profiles require Node 24, matching the
-[manifest](../../functions/package.json) and [`.node-version`](../../.node-version).
-The file declares the version; it does not switch the active Node runtime. Use a
-compatible installed environment. If dependencies/tools are missing, report the
-blocker and refer to the [existing setup](../../README.md#getting-started); the
-script does not install them. Rules tests need mutually compatible Firebase CLI
-and Java versions; the script does not use `npx @latest`.
-Existing suites may generate build artifacts, caches, and logs, but the script
-does not format sources, regenerate code, or deploy.
+The Flutter profile needs Dart, Flutter, and resolved project dependencies
+(`.dart_tool/package_config.json`, created by `flutter pub get`). If tools or
+dependencies are missing, report the blocker and refer to the
+[existing setup](../../README.md#getting-started); the script does not install
+them. Flutter tests may generate build artifacts and caches, but the script does
+not format sources, regenerate code, build native applications, or deploy.
 
 Do not use the production-connected app, seed helpers, real AI APIs, or user
 accounts to substitute for blocked tests. Tests that write data use emulators
 and synthetic fixtures. Do not read `.env`, signing credentials, or secret values.
 
-For native changes, add applicable validations already documented for
-[smartwatch](../smartwatch-architecture.md#validación-local),
-[Wallet](../wallet-passes-setup.md), or [Host Mode](../host-mode-deployment.md).
-`flutter test` does not replace a physical-device smoke test required by acceptance.
+For native or platform-specific changes, run applicable validations required by
+the task and Flutter/platform documentation. `flutter test` does not replace a
+physical-device smoke test required by acceptance.
 For UI changes, check affected states/languages/platforms and capture evidence
 when useful. Do not routinely run native builds for documentation changes.
 
@@ -695,7 +683,9 @@ required gates pass, generated files match their sources, scope is respected,
 and REVIEWER issued `PASS` or `PASS WITH NON-BLOCKING FINDINGS` for that state.
 Human approval always follows REVIEW and considers remaining findings. If something
 is missing, report **validation/fixes pending** with the cause and concrete next step.
-Follow the [README's PR rules](../../README.md#pull-request-rules) for the summary.
+Summarize the change, validation, review status, and any remaining limitations
+in the final handoff. Human approval remains separate from implementation and
+independent review.
 Code approval does not automatically authorize deployment, production data changes,
 real notifications, secrets/signing, publishing, or merging. Do not perform these
 actions without explicit human authorization covering them; do not ask again when

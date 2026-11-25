@@ -4,14 +4,11 @@ set -euo pipefail
 
 usage() {
   cat <<'HELP'
-Usage: ./scripts/check.sh [--base REF] docs|flutter|functions|rules|hosting|all [...]
+Usage: ./scripts/check.sh [--base REF] docs|flutter|all [...]
 
   docs       Git whitespace check and this script's Bash syntax only.
   flutter    Check changed/new Dart formatting, analyze and run Flutter tests.
-  functions  Run existing Functions lint and tests (tests also build TypeScript).
-  rules      Run existing Firestore/Storage emulator rules/integration tests.
-  hosting    Run test/hosting/*.mjs with Node's test runner.
-  all        Run all of the above (not codegen, native builds or manual QA).
+  all        Run common checks and the Flutter profile (not native builds or manual QA).
   --base REF Compare tracked changes to this commit/ref (default: HEAD).
 
 Profiles can be combined. Flutter formatting also checks untracked Dart files.
@@ -29,25 +26,20 @@ cd "$check_root"
 check_base=HEAD
 check_selected=0
 check_flutter=0
-check_functions=0
-check_rules=0
-check_hosting=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --base)
       [ "$#" -ge 2 ] || fail '--base requires a commit/ref.'
+      case "$2" in -*) fail '--base requires a commit/ref, not an option.' ;; esac
       check_base="$2"
       shift 2
       continue
       ;;
     docs) ;;
     flutter) check_flutter=1 ;;
-    functions) check_functions=1 ;;
-    rules) check_rules=1 ;;
-    hosting) check_hosting=1 ;;
-    all) check_flutter=1; check_functions=1; check_rules=1; check_hosting=1 ;;
+    all) check_flutter=1 ;;
     *) fail "Unknown profile/option: $1 (use --help)" ;;
   esac
   check_selected=1
@@ -58,32 +50,14 @@ done
 # Check prerequisites for every selected profile before starting any suite.
 require_command git
 # Avoid depending on a host fsmonitor daemon from a sandboxed agent session.
-check_base="$(git -c core.fsmonitor=false rev-parse --verify --end-of-options "${check_base}^{commit}")" ||
-  fail 'Base must resolve to an existing commit.'
+if ! check_resolved_base="$(git -c core.fsmonitor=false rev-parse --verify --end-of-options "${check_base}^{commit}" 2>/dev/null)"; then
+  fail "Base must resolve to an existing commit: $check_base"
+fi
+check_base="$check_resolved_base"
 if [ "$check_flutter" -eq 1 ]; then
   require_command dart
   require_command flutter
-  [ -f .dart_tool/package_config.json ] || fail 'Dart dependencies missing; see README setup.'
-fi
-if [ "$check_functions" -eq 1 ] || [ "$check_rules" -eq 1 ]; then
-  require_command node
-  require_command npm
-  check_expected_node="$(node -p "require('./functions/package.json').engines.node")"
-  [ "$(cat .node-version)" = "$check_expected_node" ] ||
-    fail '.node-version and functions/package.json engines.node must agree.'
-  check_actual_node="$(node -p 'process.versions.node.split(".")[0]')"
-  [ "$check_actual_node" = "$check_expected_node" ] ||
-    fail "Functions requires Node $check_expected_node; active major is $check_actual_node. Switch Node before retrying."
-  [ -d functions/node_modules ] || fail 'Functions dependencies missing; see README setup.'
-fi
-if [ "$check_rules" -eq 1 ]; then
-  if ! command -v firebase >/dev/null 2>&1 && [ ! -x functions/node_modules/.bin/firebase ]; then
-    fail 'Firebase CLI missing; see README setup.'
-  fi
-  require_command java
-fi
-if [ "$check_hosting" -eq 1 ]; then
-  require_command node
+  [ -f .dart_tool/package_config.json ] || fail 'Dart dependencies missing; run flutter pub get (see README).'
 fi
 
 printf 'Tracked diff base: %s\n' "$check_base"
@@ -92,7 +66,7 @@ run bash -n scripts/check.sh
 
 if [ "$check_flutter" -eq 1 ]; then
   # NUL-delimited paths preserve spaces/newlines. Git errors must stop the gate.
-  check_paths="$(mktemp "${TMPDIR:-/tmp}/cheria-check.XXXXXX")"
+  check_paths="$(mktemp "${TMPDIR:-/tmp}/multiverse-check.XXXXXX")"
   trap 'rm -f "$check_paths"' EXIT
   git -c core.fsmonitor=false diff --name-only --diff-filter=ACMRT -z "$check_base" -- '*.dart' > "$check_paths"
   git -c core.fsmonitor=false ls-files --others --exclude-standard -z -- '*.dart' >> "$check_paths"
@@ -110,16 +84,6 @@ if [ "$check_flutter" -eq 1 ]; then
   fi
   run flutter analyze --no-pub
   run flutter test --no-pub
-fi
-if [ "$check_functions" -eq 1 ]; then
-  run npm --prefix functions run lint
-  run npm --prefix functions test
-fi
-if [ "$check_rules" -eq 1 ]; then
-  run npm --prefix functions run test:rules
-fi
-if [ "$check_hosting" -eq 1 ]; then
-  run node --test test/hosting/*.mjs
 fi
 
 printf '\nSelected automated checks passed. REVIEW and human approval remain.\n'

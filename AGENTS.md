@@ -1,4 +1,4 @@
-# Cheria: agent instructions
+# Multiverse: agent instructions
 
 Follow the [engineering workflow](docs/engineering/workflow.md):
 **Requirement/spec → PLAN → IMPLEMENT → VALIDATE → REVIEW → final human approval**.
@@ -20,10 +20,10 @@ and handoff details are in the workflow.
 
 ## Project sources
 
-- [README](README.md): architecture, setup, commands, conventions, and PR rules.
+- [README](README.md): app overview, setup, and local validation commands.
 - [Flutter architecture](.agents/skills/flutter-apply-architecture-best-practices/SKILL.md): boundaries and patterns; read when changing business logic, data, or state.
-- [Existing skills](.agents/skills): select only relevant skills through the workflow; do not install or load all skills by default.
-- For UI/UX work, follow the workflow's installed-skill fallbacks; use `flutter-ui-ux` or `principles-ux-ui` only when the corresponding local `SKILL.md` exists.
+- [Local skill routing](docs/engineering/skill-routing.md): `.agents/skills` is canonical for Codex; `.claude/skills` contains Claude aliases and some standalone skills. Inspect the complete local catalog by task applicability and read every skill that materially applies; do not install unrelated skills.
+- Planned A2UI and Genkit integrations are Flutter/Dart packages from pub.dev. Their project-local skills are included in the routing guide. Package use does not imply Firebase, Cloud Functions, or Hosting.
 - [Technical documentation](docs) and the task's original requirement: link to them instead of duplicating them.
 - [Spec template](docs/specs/_template.md): for nontrivial changes only; small tasks can use a brief contract in the conversation.
 - [Claude entry point](CLAUDE.md): Claude Code's instructions; delegates architecture and working agreements here.

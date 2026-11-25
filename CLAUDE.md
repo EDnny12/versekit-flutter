@@ -1,4 +1,4 @@
-# Cheria: Claude Code instructions
+# Multiverse: Claude Code instructions
 
 Follow the [engineering workflow](docs/engineering/workflow.md):
 **Requirement/spec → PLAN → IMPLEMENT → VALIDATE → REVIEW → final human approval**.
