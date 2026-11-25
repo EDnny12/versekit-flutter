@@ -1,0 +1,664 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import '../../domain/entities/character.dart';
+import '../../domain/entities/composition_input.dart';
+import '../../domain/entities/intelligence_preferences.dart';
+import '../../domain/use_cases/route_composition.dart';
+import '../../domain/entities/public_model_query.dart';
+import '../../domain/entities/public_catalog_safety.dart';
+import 'composition_providers.dart';
+import 'intelligence_settings_provider.dart';
+import '../../domain/use_cases/interpret_copilot.dart';
+import '../../domain/use_cases/research_use_cases.dart';
+import 'research_providers.dart';
+
+part 'copilot_provider.freezed.dart';
+part 'copilot_provider.g.dart';
+
+@riverpod
+SearchSavedCharacters searchSavedCharactersUseCase(Ref ref) =>
+    const SearchSavedCharacters();
+
+@freezed
+abstract class CopilotState with _$CopilotState {
+  const factory CopilotState({
+    @Default('') String filter,
+    @Default('Escribe un nombre para buscar en tus expedientes.')
+    String message,
+    List<Character>? matches,
+    @Default(0) int surfaceRevision,
+    @Default(false) bool publicResults,
+    @Default(false) bool loading,
+    String? summary,
+    List<Character>? comparisonFirst,
+    List<Character>? comparisonSecond,
+    int? firstChoice,
+    int? secondChoice,
+    @Default(false) bool comparisonPublic,
+  }) = _CopilotState;
+}
+
+@riverpod
+class CopilotController extends _$CopilotController {
+  int _revision = 0;
+  bool _generationActive = false;
+  @override
+  CopilotState build(int profileId) {
+    final router = ref.watch(routeCompositionProvider);
+    ref.onDispose(() {
+      _revision++;
+      if (_generationActive) router.cancel();
+    });
+    return const CopilotState();
+  }
+
+  void setFilter(String value) {
+    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    _generationActive = false;
+    _revision++;
+    state = state.copyWith(
+      filter: value,
+      matches: null,
+      summary: null,
+      loading: false,
+      publicResults: false,
+      comparisonFirst: null,
+      comparisonSecond: null,
+      firstChoice: null,
+      secondChoice: null,
+    );
+  }
+
+  void search(String query, List<Character> characters) {
+    _revision++;
+    if (query.trim().isEmpty) {
+      state = state.copyWith(
+        matches: null,
+        summary: null,
+        publicResults: false,
+        loading: false,
+        message: 'Escribe un nombre para buscar en tus expedientes.',
+      );
+      return;
+    }
+    final matches = ref
+        .read(searchSavedCharactersUseCaseProvider)
+        .execute(characters, query, state.filter);
+    state = state.copyWith(
+      matches: matches,
+      summary: null,
+      publicResults: false,
+      loading: false,
+      surfaceRevision: state.surfaceRevision + 1,
+      message: matches.isEmpty
+          ? 'Asistente por reglas · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
+          : 'Asistente por reglas · ${matches.length} coincidencias en tus expedientes locales.',
+    );
+  }
+
+  Future<void> submit(String query, List<Character> characters) async {
+    state = state.copyWith(
+      comparisonFirst: null,
+      comparisonSecond: null,
+      firstChoice: null,
+      secondChoice: null,
+    );
+    if (containsPrivateIdentifier(query)) {
+      _revision++;
+      state = state.copyWith(
+        loading: false,
+        matches: null,
+        summary: null,
+        publicResults: false,
+        message: 'La consulta contiene un identificador privado. Prueba un nombre de personaje.',
+      );
+      return;
+    }
+    final projected = PublicModelQuery.project(query);
+    if (projected != null) {
+      await _submitPublicModel(projected, characters);
+      return;
+    }
+    final request = const InterpretCopilot().execute(query, state.filter);
+    final currentMode = ref
+        .read(intelligenceSettingsProvider(profileId))
+        .value
+        ?.mode;
+    if (request.intent == CopilotIntent.unsupported ||
+        currentMode == IntelligenceMode.local ||
+        currentMode == null) {
+      final revision = ++_revision;
+      final capturedRef = ref;
+      var obsolete = false;
+      final removeDispose = capturedRef.onDispose(() => obsolete = true);
+      state = state.copyWith(
+        loading: true,
+        matches: null,
+        summary: null,
+        publicResults: false,
+        message: 'Consultando el dispositivo…',
+      );
+      try {
+        final preferences = await capturedRef.read(
+          intelligenceSettingsProvider(profileId).future,
+        );
+        bool allowed() =>
+            !obsolete && capturedRef.mounted && revision == _revision;
+        if (!allowed()) return;
+        final useLocal =
+            preferences.mode == IntelligenceMode.local ||
+            (preferences.mode == IntelligenceMode.automatic &&
+                request.intent == CopilotIntent.unsupported);
+        _generationActive = useLocal;
+        final interpreted = !useLocal
+            ? null
+            : await capturedRef
+                  .read(routeCompositionProvider)
+                  .interpretLocal(
+                    preferences: preferences,
+                    prompt: query,
+                    allowed: allowed,
+                  );
+        if (revision == _revision) _generationActive = false;
+        if (!allowed()) return;
+        if (interpreted != null) {
+          final search = capturedRef.read(searchSavedCharactersUseCaseProvider);
+          if (interpreted.intent == CopilotIntent.searchLocal) {
+            final matches = search.execute(
+              characters,
+              interpreted.name,
+              interpreted.status,
+            );
+            state = state.copyWith(
+              loading: false,
+              matches: matches,
+              publicResults: false,
+              summary: null,
+              surfaceRevision: state.surfaceRevision + 1,
+              message:
+                  '${capturedRef.read(localComposerProvider).label} · Expedientes locales',
+            );
+            return;
+          }
+          if (interpreted.intent == CopilotIntent.readiness) {
+            state = state.copyWith(
+              loading: false,
+              matches: characters.take(20).toList(),
+              publicResults: false,
+              summary:
+                  '${characters.length} ${characters.length == 1 ? 'expediente disponible' : 'expedientes disponibles'} en este dispositivo.',
+              surfaceRevision: state.surfaceRevision + 1,
+              message:
+                  '${capturedRef.read(localComposerProvider).label} · Preparación local',
+            );
+            return;
+          }
+          if (interpreted.intent == CopilotIntent.compare) {
+            final a = search.execute(characters, interpreted.name, '');
+            final b = search.execute(characters, interpreted.secondName, '');
+            if (a.length == 1 && b.length == 1 && a.single.id != b.single.id) {
+              final left = a.single;
+              final right = b.single;
+              state = state.copyWith(
+                loading: false,
+                matches: [left, right],
+                publicResults: false,
+                summary:
+                    '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+                surfaceRevision: state.surfaceRevision + 1,
+                message:
+                    '${capturedRef.read(localComposerProvider).label} · Comparación local',
+              );
+            } else {
+              _offerComparison(a, b, false);
+            }
+            return;
+          }
+        }
+      } catch (_) {
+        if (obsolete || !capturedRef.mounted || revision != _revision) return;
+      } finally {
+        if (revision == _revision) _generationActive = false;
+        removeDispose();
+      }
+    }
+    if (request.intent == CopilotIntent.searchLocal) {
+      if (request.name.isNotEmpty) {
+        search(request.name, characters);
+      } else {
+        _revision++;
+        state = state.copyWith(
+          matches: characters.take(20).toList(),
+          summary: null,
+          publicResults: false,
+          loading: false,
+          surfaceRevision: state.surfaceRevision + 1,
+          message: 'Asistente por reglas · Expedientes locales · hasta 20 resultados.',
+        );
+      }
+      return;
+    }
+    if (request.intent == CopilotIntent.readiness) {
+      _revision++;
+      state = state.copyWith(
+        matches: characters.take(20).toList(),
+        publicResults: false,
+        loading: false,
+        summary:
+            '${characters.length} ${characters.length == 1 ? 'expediente disponible' : 'expedientes disponibles'} en este dispositivo.',
+        surfaceRevision: state.surfaceRevision + 1,
+        message: 'Asistente por reglas · Preparación · Expedientes locales',
+      );
+      return;
+    }
+    if (request.intent == CopilotIntent.unsupported) {
+      _revision++;
+      state = state.copyWith(
+        matches: null,
+        summary: null,
+        publicResults: false,
+        loading: false,
+        message: 'No entendí la solicitud. Busca un nombre, pide tus expedientes o una comparación.',
+      );
+      return;
+    }
+    final revision = ++_revision;
+    final capturedRef = ref;
+    var obsolete = false;
+    void invalidate() {
+      obsolete = true;
+    }
+
+    final removeDispose = capturedRef.onDispose(invalidate);
+    state = state.copyWith(
+      loading: true,
+      matches: null,
+      summary: null,
+      publicResults: false,
+      message: 'Consultando el catálogo público…',
+    );
+    final useCase = capturedRef.read(searchCatalogUseCaseProvider);
+    try {
+      final offline = await capturedRef.read(knownOfflineProvider)();
+      if (obsolete || !capturedRef.mounted || revision != _revision) return;
+      if (offline) {
+        if (request.intent == CopilotIntent.compare) {
+          _localComparison(request, characters);
+        } else {
+          final matches = capturedRef
+              .read(searchSavedCharactersUseCaseProvider)
+              .execute(characters, request.name, request.status);
+          state = state.copyWith(
+            loading: false,
+            matches: matches,
+            publicResults: false,
+            surfaceRevision: state.surfaceRevision + 1,
+            message: 'Asistente por reglas · Sin conexión · mostrando expedientes locales.',
+          );
+        }
+        return;
+      }
+      final first = await useCase.execute(request.name, request.status, 1);
+      if (obsolete || !capturedRef.mounted || revision != _revision) return;
+      if (request.intent == CopilotIntent.compare) {
+        if (first.isLeft()) {
+          _localComparison(request, characters);
+          return;
+        }
+        final second = await useCase.execute(request.secondName, '', 1);
+        if (obsolete || !capturedRef.mounted || revision != _revision) return;
+        final a = first.fold((_) => null, (page) => page);
+        final b = second.fold((_) => null, (page) => page);
+        if (b == null) {
+          _localComparison(request, characters);
+          return;
+        }
+        if (a != null &&
+            !a.hasNext &&
+            !b.hasNext &&
+            a.characters.length == 1 &&
+            b.characters.length == 1 &&
+            a.characters.single.id != b.characters.single.id) {
+          final matches = [a.characters.single, b.characters.single];
+          final routed = await _compose(
+            capturedRef,
+            'compare',
+            matches,
+            () => !obsolete && capturedRef.mounted && revision == _revision,
+          );
+          if (obsolete || !capturedRef.mounted || revision != _revision) return;
+          if (routed?.plan.reverse == true) {
+            matches.setAll(0, matches.reversed.toList());
+          }
+          final left = matches.first;
+          final right = matches.last;
+          state = state.copyWith(
+            loading: false,
+            publicResults: true,
+            matches: matches,
+            summary: routed?.plan.layout == 'list'
+                ? null
+                : '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+            surfaceRevision: state.surfaceRevision + 1,
+            message:
+                '${routed?.engine ?? 'Asistente por reglas'} · Comparación · API pública',
+          );
+        } else {
+          _offerComparison(a?.characters ?? [], b.characters, true);
+        }
+      } else {
+        final page = first.fold((_) => null, (page) => page);
+        if (page == null) {
+          final matches = capturedRef
+              .read(searchSavedCharactersUseCaseProvider)
+              .execute(characters, request.name, request.status);
+          state = state.copyWith(
+            loading: false,
+            matches: matches,
+            publicResults: false,
+            surfaceRevision: state.surfaceRevision + 1,
+            message: 'Asistente por reglas · Catálogo no disponible · mostrando expedientes locales.',
+          );
+        } else {
+          final matches = page.characters.take(20).toList();
+          final routed = await _compose(
+            capturedRef,
+            'search',
+            matches,
+            () => !obsolete && capturedRef.mounted && revision == _revision,
+          );
+          if (obsolete || !capturedRef.mounted || revision != _revision) return;
+          if (routed?.plan.reverse == true) {
+            matches.setAll(0, matches.reversed.toList());
+          }
+          state = state.copyWith(
+            loading: false,
+            matches: matches,
+            publicResults: true,
+            summary: routed?.plan.layout == 'summary'
+                ? '${matches.length} coincidencias en esta página.'
+                : null,
+            surfaceRevision: state.surfaceRevision + 1,
+            message:
+                '${routed?.engine ?? 'Asistente por reglas'} · API pública · primera página${page.hasNext ? " (hay más resultados)" : ""}.',
+          );
+        }
+      }
+    } finally {
+      removeDispose();
+    }
+  }
+
+  Future<void> _submitPublicModel(
+    PublicModelQuery query,
+    List<Character> characters,
+  ) async {
+    final revision = ++_revision;
+    final capturedRef = ref;
+    var obsolete = false;
+    final removeDispose = capturedRef.onDispose(() => obsolete = true);
+    bool allowed() => !obsolete && capturedRef.mounted && revision == _revision;
+    state = state.copyWith(
+      loading: true,
+      matches: null,
+      summary: null,
+      publicResults: false,
+      message: 'Consultando el catálogo público…',
+    );
+    void fallback() {
+      if (!allowed()) return;
+      final search = capturedRef.read(searchSavedCharactersUseCaseProvider);
+      final lists = query.names
+          .map((name) => search.execute(characters, name, ''))
+          .toList();
+      final matches = lists.expand((items) => items).take(20).toList();
+      state = state.copyWith(
+        loading: false,
+        matches: matches,
+        publicResults: false,
+        summary: null,
+        surfaceRevision: state.surfaceRevision + 1,
+        message: 'Asistente por reglas · mostrando expedientes locales.',
+      );
+    }
+
+    try {
+      final preferences = await capturedRef.read(
+        intelligenceSettingsProvider(profileId).future,
+      );
+      if (!allowed()) return;
+      if (!preferences.cloudConsent ||
+          (preferences.mode != IntelligenceMode.cloud &&
+              preferences.mode != IntelligenceMode.automatic)) {
+        fallback();
+        return;
+      }
+      final offline = await capturedRef.read(knownOfflineProvider)();
+      if (!allowed()) return;
+      final online =
+          !offline && await capturedRef.read(publicConnectivityProvider)();
+      if (!allowed()) return;
+      if (!online) {
+        fallback();
+        return;
+      }
+      final search = capturedRef.read(searchCatalogUseCaseProvider);
+      Future<List<Character>?> read(String intent, List<String> names) async {
+        if ((intent != 'search' && intent != 'compare') ||
+            names.length != (intent == 'search' ? 1 : 2) ||
+            names.toSet().length != names.length ||
+            names.any((name) => !query.names.contains(name))) {
+          return null;
+        }
+        final results = <Character>[];
+        for (final name in names) {
+          if (!allowed()) return null;
+          final response = await search.execute(name, '', 1);
+          if (!allowed()) return null;
+          final page = response.fold((_) => null, (value) => value);
+          if (page == null) return null;
+          final exact = page.characters
+              .where((c) => c.name.toLowerCase() == name.toLowerCase())
+              .toList();
+          if (exact.length != 1 ||
+              results.any((c) => c.id == exact.single.id)) {
+            return null;
+          }
+          results.add(exact.single);
+        }
+        return results;
+      }
+
+      _generationActive = true;
+      final result = await capturedRef
+          .read(routeCompositionProvider)
+          .queryPublic(
+            preferences: preferences,
+            online: online,
+            query: query,
+            read: read,
+            allowed: allowed,
+          );
+      if (!allowed()) return;
+      if (result == null) {
+        fallback();
+        return;
+      }
+      final matches = result.characters.toList();
+      if (result.plan.reverse) matches.setAll(0, matches.reversed.toList());
+      final summary = result.plan.layout == 'summary'
+          ? matches
+                .map((c) => '${c.name}: ${c.status}, ${c.species}')
+                .join(' · ')
+          : null;
+      state = state.copyWith(
+        loading: false,
+        matches: matches,
+        publicResults: true,
+        summary: summary,
+        surfaceRevision: state.surfaceRevision + 1,
+        message: 'Gemini · nube · API pública',
+      );
+    } catch (_) {
+      if (allowed()) {
+        fallback();
+      }
+    } finally {
+      if (allowed()) _generationActive = false;
+      removeDispose();
+    }
+  }
+
+  void _localComparison(CopilotRequest request, List<Character> characters) {
+    final search = ref.read(searchSavedCharactersUseCaseProvider);
+    final a = search.execute(characters, request.name, '');
+    final b = search.execute(characters, request.secondName, '');
+    if (a.length != 1 || b.length != 1 || a.single.id == b.single.id) {
+      _offerComparison(a, b, false);
+      return;
+    }
+    final left = a.single;
+    final right = b.single;
+    state = state.copyWith(
+      loading: false,
+      matches: [left, right],
+      publicResults: false,
+      summary:
+          '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+      surfaceRevision: state.surfaceRevision + 1,
+      message: 'Asistente por reglas · Comparación · Expedientes locales',
+    );
+  }
+
+  void _offerComparison(
+    List<Character> first,
+    List<Character> second,
+    bool publicData,
+  ) {
+    List<Character> distinct(List<Character> items) {
+      final seen = <int>{};
+      return items
+          .where((character) => seen.add(character.id))
+          .take(20)
+          .toList();
+    }
+
+    final a = distinct(first), b = distinct(second);
+    if (a.isEmpty || b.isEmpty) {
+      state = state.copyWith(
+        loading: false,
+        matches: null,
+        comparisonFirst: null,
+        comparisonSecond: null,
+        message: 'No encontré dos personajes. Especifica los nombres o busca cada uno.',
+      );
+      return;
+    }
+    state = state.copyWith(
+      loading: false,
+      matches: null,
+      summary: null,
+      comparisonFirst: a,
+      comparisonSecond: b,
+      firstChoice: null,
+      secondChoice: null,
+      comparisonPublic: publicData,
+      surfaceRevision: state.surfaceRevision + 1,
+      message:
+          'Elige los dos personajes para comparar · ${publicData ? 'API pública, primera página' : 'Expedientes locales'}.',
+    );
+  }
+
+  void chooseComparison({required bool first, required int id}) {
+    final candidates = first ? state.comparisonFirst : state.comparisonSecond;
+    if (candidates?.any((c) => c.id == id) != true) return;
+    state = first
+        ? state.copyWith(firstChoice: id)
+        : state.copyWith(secondChoice: id);
+  }
+
+  void compareChoices(List<Character> currentLocal) {
+    final first = state.comparisonFirst
+        ?.where((c) => c.id == state.firstChoice)
+        .firstOrNull;
+    final second = state.comparisonSecond
+        ?.where((c) => c.id == state.secondChoice)
+        .firstOrNull;
+    if (first == null ||
+        second == null ||
+        first.id == second.id ||
+        (!state.comparisonPublic &&
+            (!currentLocal.any((c) => c.id == first.id) ||
+                !currentLocal.any((c) => c.id == second.id)))) {
+      state = state.copyWith(
+        message: 'Elige dos personajes distintos que sigan disponibles.',
+      );
+      return;
+    }
+    final left = state.comparisonPublic
+        ? first
+        : currentLocal.firstWhere((c) => c.id == first.id);
+    final right = state.comparisonPublic
+        ? second
+        : currentLocal.firstWhere((c) => c.id == second.id);
+    state = state.copyWith(
+      matches: [left, right],
+      publicResults: state.comparisonPublic,
+      comparisonFirst: null,
+      comparisonSecond: null,
+      firstChoice: null,
+      secondChoice: null,
+      summary:
+          '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+      surfaceRevision: state.surfaceRevision + 1,
+      message:
+          'Asistente por reglas · Comparación · ${state.comparisonPublic ? 'API pública' : 'Expedientes locales'}',
+    );
+  }
+
+  Future<RoutedComposition?> _compose(
+    Ref capturedRef,
+    String intent,
+    List<Character> matches,
+    bool Function() allowed,
+  ) async {
+    try {
+      final preferences = await capturedRef.read(
+        intelligenceSettingsProvider(profileId).future,
+      );
+      if (!allowed()) return null;
+      final input = CompositionInput.fromPublic(intent, matches);
+      if (input == null) return null;
+      // The public catalog request succeeded before this point: this is an
+      // actual connectivity check, independent of transport type.
+      _generationActive = true;
+      return await capturedRef
+          .read(routeCompositionProvider)
+          .execute(
+            preferences: preferences,
+            publicData: true,
+            online: true,
+            input: input,
+            allowed: allowed,
+          );
+    } catch (_) {
+      return null;
+    } finally {
+      if (allowed()) _generationActive = false;
+    }
+  }
+
+  void cancel() {
+    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    _generationActive = false;
+    _revision++;
+    state = state.copyWith(
+      loading: false,
+      matches: null,
+      summary: null,
+      publicResults: false,
+      message: 'Consulta cancelada.',
+    );
+  }
+}

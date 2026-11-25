@@ -1,0 +1,447 @@
+import 'dart:async';
+
+import '../../../../core/errors/failure.dart';
+import '../../../../core/widgets/local_notice.dart';
+import '../../../../core/widgets/ios_header.dart';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/research_providers.dart';
+import '../providers/copilot_provider.dart';
+import '../../domain/entities/research_models.dart';
+import '../../domain/entities/character.dart';
+import 'copilot_screen.dart';
+import 'login_screen.dart';
+import 'detail_screen.dart';
+import 'home_screen.dart';
+import 'explore_screen.dart';
+import 'archive_screen.dart';
+import 'profile_screen.dart';
+
+class ResearchApp extends ConsumerStatefulWidget {
+  const ResearchApp({super.key});
+  @override
+  ConsumerState<ResearchApp> createState() => _ResearchAppState();
+}
+
+class _ResearchAppState extends ConsumerState<ResearchApp> {
+  int tab = 0;
+  Timer? debounce;
+  final _notice = LocalNotice();
+  PageRoute<void>? _detailRoute;
+  int? _detailId;
+  final _pendingDossierFeedback = <int, (bool, bool)>{};
+  ResearchState get model => ref.read(researchControllerProvider).value!;
+  Profile? get profile => model.profile;
+  List<Dossier> get saved => model.saved;
+  int get profileId => profile!.id;
+  ResearchController get controller =>
+      ref.read(researchControllerProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(researchControllerProvider, (previous, next) {
+      final before = previous?.value;
+      final after = next.value;
+      if (before?.profile?.id != after?.profile?.id || after == null) {
+        _notice.clear();
+        _pendingDossierFeedback.clear();
+      } else if (before != null && after.profile != null) {
+        if (!before.signingOut && after.signingOut) {
+          _pendingDossierFeedback.clear();
+        }
+        for (final id in before.dossierWrites) {
+          if (after.dossierWrites.contains(id)) continue;
+          final feedback = (
+            after.dossierFailures.containsKey(id),
+            after.saved.any((dossier) => dossier.character.id == id),
+          );
+          if (after.signingOut) {
+            _pendingDossierFeedback[id] = feedback;
+          } else {
+            _showDossierFeedback(id, feedback);
+          }
+        }
+        if (before.signingOut && !after.signingOut) {
+          for (final entry in _pendingDossierFeedback.entries) {
+            _showDossierFeedback(entry.key, entry.value, append: true);
+          }
+          _pendingDossierFeedback.clear();
+        }
+      }
+      if (next.value?.needsInitialSearch == true) {
+        Future.microtask(() {
+          if (mounted &&
+              ref.read(researchControllerProvider).value?.needsInitialSearch ==
+                  true) {
+            unawaited(ref.read(researchControllerProvider.notifier).search());
+          }
+        });
+      }
+    }, fireImmediately: true);
+  }
+
+  void _showDossierFeedback(
+    int id,
+    (bool, bool) feedback, {
+    bool append = false,
+  }) {
+    final (failed, saved) = feedback;
+    if (failed && _detailId == id && _detailRoute?.isCurrent == true) return;
+    _notice.show(
+      context,
+      failed
+          ? 'No se pudo actualizar el expediente. Inténtalo de nuevo.'
+          : saved
+          ? 'Expediente guardado en este dispositivo.'
+          : 'Expediente quitado.',
+      append: append,
+    );
+  }
+
+  @override
+  void dispose() {
+    debounce?.cancel();
+    _notice.clear();
+    super.dispose();
+  }
+
+  void _queryChanged(String value) {
+    controller.setQuery(value);
+    debounce?.cancel();
+    debounce = Timer(const Duration(milliseconds: 400), () {
+      debounce = null;
+      unawaited(_search());
+    });
+  }
+
+  Future<void> _search({bool next = false}) {
+    if (!next) {
+      debounce?.cancel();
+      debounce = null;
+    }
+    return controller.search(next: next);
+  }
+
+  Future<void> _signOut() async {
+    final hadScheduledSearch = debounce?.isActive == true;
+    debounce?.cancel();
+    debounce = null;
+    setState(() {
+      tab = 0;
+    });
+    final id = profile?.id;
+    _notice.clear();
+    // Invalidate the turn synchronously, before the storage sign-out awaits.
+    if (id != null) ref.invalidate(copilotControllerProvider(id));
+    final signOut = controller.signOut();
+    final epoch = controller.effectEpoch;
+    try {
+      await signOut;
+    } catch (_) {
+      if (mounted && id != null && _effectsAllowed(epoch, id)) {
+        if (hadScheduledSearch) unawaited(_search());
+        _notice.show(
+          context,
+          'No se pudo cerrar el espacio local.',
+          append: _notice.isVisible,
+        );
+      }
+    }
+  }
+
+  bool _effectsAllowed(int epoch, int id) {
+    return mounted && controller.effectsAllowed(epoch, id);
+  }
+
+  Future<void> _open(Character c) async {
+    final current = ref.read(researchControllerProvider).value;
+    if (current?.profile == null || current!.signingOut) return;
+    final id = current.profile!.id;
+    final epoch = controller.effectEpoch;
+    if (current.dossierFailures.containsKey(c.id)) {
+      _notice.clear();
+    }
+    unawaited(
+      controller.recordOpen(c).catchError((Object error) {
+        if (mounted && _effectsAllowed(epoch, id)) {
+          _notice.show(
+            context,
+            'No se pudo guardar la última ficha. Inténtalo de nuevo.',
+          );
+        }
+      }),
+    );
+    Widget builder(BuildContext context) =>
+        DetailScreen(character: c, profileId: id);
+    final PageRoute<void> route =
+        Theme.of(context).platform == TargetPlatform.iOS
+        ? cupertino.CupertinoPageRoute<void>(builder: builder)
+        : MaterialPageRoute<void>(builder: builder);
+    _detailRoute = route;
+    _detailId = c.id;
+    await Navigator.of(context).push(route);
+    if (identical(_detailRoute, route)) {
+      _detailRoute = null;
+      _detailId = null;
+    }
+  }
+
+  Future<void> _continue() async {
+    final id = profile?.id;
+    if (id == null || model.signingOut) return;
+    final epoch = controller.effectEpoch;
+    final last = profile?.lastId;
+    if (last == null) {
+      setState(() => tab = 1);
+      return;
+    }
+    final local = saved.where((e) => e.character.id == last).firstOrNull;
+    if (local != null) {
+      await _open(local.character);
+      return;
+    }
+    try {
+      final c = await controller.getCharacter(last);
+      if (_effectsAllowed(epoch, id) && c != null) await _open(c);
+    } catch (_) {
+      if (mounted && _effectsAllowed(epoch, id)) {
+        setState(() => tab = 3);
+        _notice.show(
+          context,
+          'No se pudo recuperar la ficha. Tus expedientes locales siguen disponibles.',
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = ref.watch(
+      researchControllerProvider.select(
+        (value) => (
+          value.isLoading,
+          value.hasError,
+          value.value?.starting == true || value.value?.signingOut == true,
+          value.value?.profile?.id,
+        ),
+      ),
+    );
+    if (shell.$1 || shell.$3 == true) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (shell.$2) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('No pudimos abrir el almacenamiento local.'),
+              FilledButton(
+                onPressed: () => ref
+                    .read(researchControllerProvider.notifier)
+                    .retryStartup(),
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (profile == null) {
+      return LoginScreen(
+        onLogin: (p, code) async {
+          try {
+            await controller.signIn(p, code);
+          } on Failure catch (failure) {
+            if (failure.code == FailureCode.invalidCode ||
+                failure.code == FailureCode.invalidInput) {
+              rethrow;
+            }
+            if (context.mounted) {
+              _notice.show(context, 'No se pudo abrir el espacio local.');
+            }
+          }
+        },
+      );
+    }
+    final pages = [
+      HomeScreen(
+        onContinue: _continue,
+        onNavigate: (i) => setState(() => tab = i),
+      ),
+      ExploreScreen(
+        onOpen: _open,
+        onQueryChanged: _queryChanged,
+        onSearch: _search,
+      ),
+      _CopilotTab(onOpen: _open),
+      ArchiveScreen(onOpen: _open, onExplore: () => setState(() => tab = 1)),
+      ProfileScreen(onSignOut: _signOut),
+    ];
+    final destinations = const [
+      NavigationDestination(
+        icon: Icon(Icons.space_dashboard_outlined),
+        selectedIcon: Icon(Icons.space_dashboard),
+        label: 'Inicio',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.travel_explore),
+        label: 'Explorar',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.auto_awesome_outlined),
+        label: 'Copilot',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.bookmark_outline),
+        selectedIcon: Icon(Icons.bookmark),
+        label: 'Expedientes',
+      ),
+      NavigationDestination(icon: Icon(Icons.person_outline), label: 'Perfil'),
+    ];
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final media = MediaQuery.of(context);
+    final wide = media.size.width - media.padding.horizontal >= 800;
+    final body = SafeArea(
+      top: !ios,
+      bottom: !ios,
+      child: Column(
+        children: [
+          Consumer(
+            builder: (context, ref, _) {
+              final failure = ref.watch(
+                researchControllerProvider.select(
+                  (value) => value.value?.contextFailure,
+                ),
+              );
+              if (failure == null) return const SizedBox.shrink();
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: ios ? media.padding.top + iosToolbarHeight(context) : 0,
+                ),
+                child: MaterialBanner(
+                  content: const Text('No se pudo guardar la búsqueda.'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => controller.retryContext(),
+                      child: const Text('Reintentar'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          Expanded(
+            child: Row(
+              children: [
+                if (!ios && wide)
+                  NavigationRail(
+                    scrollable: true,
+                    selectedIndex: tab,
+                    onDestinationSelected: (i) => setState(() => tab = i),
+                    labelType: NavigationRailLabelType.all,
+                    destinations: destinations
+                        .map(
+                          (d) => NavigationRailDestination(
+                            icon: d.icon,
+                            selectedIcon: d.selectedIcon,
+                            label: Text(d.label),
+                          ),
+                        )
+                        .toList(),
+                  )
+                else
+                  const SizedBox.shrink(),
+                Expanded(child: pages[tab]),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ios) {
+      final reduced =
+          MediaQuery.highContrastOf(context) ||
+          GlassAccessibilityData.of(context).reduceTransparency;
+      return GlassScaffold(
+        extendBody: true,
+        edgeFade: false,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        appBar: const IosHeader(title: 'VerseKit'),
+        bottomBar: reduced
+            ? cupertino.CupertinoTabBar(
+                currentIndex: tab,
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                onTap: (i) => setState(() => tab = i),
+                items: destinations
+                    .map(
+                      (d) =>
+                          BottomNavigationBarItem(icon: d.icon, label: d.label),
+                    )
+                    .toList(),
+              )
+            : GlassTabBar.bottom(
+                selectedIndex: tab,
+                onTabSelected: (i) => setState(() => tab = i),
+                tabs: destinations
+                    .map((d) => GlassTab(icon: d.icon, label: d.label))
+                    .toList(),
+              ),
+        body: Material(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: body,
+        ),
+      );
+    }
+    return Scaffold(
+      body: body,
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: (i) => setState(() => tab = i),
+              destinations: destinations,
+            ),
+    );
+  }
+}
+
+class _CopilotTab extends ConsumerWidget {
+  const _CopilotTab({required this.onOpen});
+  final void Function(Character) onOpen;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(
+      researchControllerProvider.select(
+        (state) => (state.value?.profile?.id, state.value?.saved ?? const []),
+      ),
+    );
+    if (value.$1 == null) return const SizedBox.shrink();
+    return CopilotScreen(
+      profileId: value.$1!,
+      key: ValueKey('copilot-${value.$1}'),
+      characters: value.$2.map((d) => d.character).toList(),
+      onOpen: (character) {
+        final current = ref.read(researchControllerProvider).value;
+        if (current?.profile?.id != value.$1 || current?.signingOut == true) {
+          return;
+        }
+        final result = ref.read(copilotControllerProvider(value.$1!));
+        if (result.publicResults &&
+            result.matches?.any((c) => c.id == character.id) == true) {
+          onOpen(character);
+          return;
+        }
+        final member = current!.saved
+            .where((d) => d.character.id == character.id)
+            .firstOrNull;
+        if (member != null) onOpen(member.character);
+      },
+    );
+  }
+}

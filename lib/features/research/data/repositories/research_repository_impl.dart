@@ -1,0 +1,150 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:fpdart/fpdart.dart';
+import 'package:http/http.dart' as http;
+import 'package:json_annotation/json_annotation.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../../../../core/errors/failure.dart';
+import '../../domain/entities/character.dart';
+import '../../domain/entities/intelligence_preferences.dart';
+import '../../domain/repositories/intelligence_preferences_repository.dart';
+import '../../domain/entities/research_models.dart';
+import '../../domain/repositories/research_repository.dart';
+import '../data_sources/research_data_sources.dart';
+import '../dto/character_dto.dart';
+
+class CatalogRepositoryImpl implements CatalogRepository {
+  const CatalogRepositoryImpl(this.source);
+  final CatalogDataSource source;
+  Future<Either<Failure, T>> _map<T>(Future<T> Function() action) async {
+    try {
+      return Right(await action());
+    } on CatalogUnavailableException {
+      return const Left(Failure(FailureCode.unavailable));
+    } on TimeoutException {
+      return const Left(Failure(FailureCode.network));
+    } on SocketException {
+      return const Left(Failure(FailureCode.network));
+    } on http.ClientException {
+      return const Left(Failure(FailureCode.network));
+    } on CheckedFromJsonException {
+      return const Left(Failure(FailureCode.invalidData));
+    } on FormatException {
+      return const Left(Failure(FailureCode.invalidData));
+    }
+  }
+
+  @override
+  Future<Either<Failure, CatalogPage>> search(
+    String query,
+    String status,
+    int page,
+  ) => _map(() async {
+    final result = await source.search(query, status, page);
+    return CatalogPage(
+      characters: result.characters.map((dto) => dto.toEntity()).toList(),
+      hasNext: result.hasNext,
+    );
+  });
+  @override
+  Future<Either<Failure, Character>> get(int id) =>
+      _map(() async => (await source.get(id)).toEntity());
+}
+
+class LocalRepositoryImpl
+    implements LocalRepository, IntelligencePreferencesRepository {
+  const LocalRepositoryImpl(this.source);
+  final LocalDataSource source;
+  Future<Either<Failure, T>> _map<T>(Future<T> Function() action) async {
+    try {
+      return Right(await action());
+    } on DatabaseException {
+      return const Left(Failure(FailureCode.storage));
+    } on CheckedFromJsonException {
+      return const Left(Failure(FailureCode.invalidData));
+    } on FormatException {
+      return const Left(Failure(FailureCode.invalidData));
+    }
+  }
+
+  @override
+  Future<Either<Failure, IntelligencePreferences>> preferences(int profileId) =>
+      _map(() async {
+        final row = await source.intelligencePreferences(profileId);
+        if (row == null) return const IntelligencePreferences();
+        final mode = IntelligenceMode.values
+            .where((v) => v.name == row['mode'])
+            .firstOrNull;
+        if (mode == null ||
+            (row['cloud_consent'] != 0 && row['cloud_consent'] != 1)) {
+          throw const FormatException('Invalid intelligence preferences');
+        }
+        return IntelligencePreferences(
+          mode: mode,
+          cloudConsent: row['cloud_consent'] == 1,
+        );
+      });
+
+  @override
+  Future<Either<Failure, void>> setPreferences(
+    int profileId,
+    IntelligencePreferences preferences,
+  ) => _map(
+    () => source.setIntelligencePreferences(
+      profileId,
+      preferences.mode.name,
+      preferences.cloudConsent,
+    ),
+  );
+
+  Profile _profile(Map<String, Object?> row) => Profile(
+    id: row['id'] as int,
+    phone: row['phone'] as String,
+    query: row['query'] as String,
+    status: row['status'] as String,
+    lastId: row['last_id'] as int?,
+  );
+  @override
+  Future<Either<Failure, Profile?>> activeProfile() => _map(() async {
+    final row = await source.activeProfile();
+    return row == null ? null : _profile(row);
+  });
+  @override
+  Future<Either<Failure, Profile>> signIn(String phone) =>
+      _map(() async => _profile(await source.signIn(phone)));
+  @override
+  Future<Either<Failure, void>> signOut() => _map(source.signOut);
+  @override
+  Future<Either<Failure, void>> context(
+    int profile, {
+    String? query,
+    String? status,
+    int? lastId,
+  }) => _map(
+    () => source.context(profile, query: query, status: status, lastId: lastId),
+  );
+  @override
+  Future<Either<Failure, List<Dossier>>> dossiers(int profile) => _map(
+    () async => (await source.dossiers(profile))
+        .map(
+          (d) => Dossier(character: d.character.toEntity(), savedAt: d.savedAt),
+        )
+        .toList(),
+  );
+  @override
+  Future<Either<Failure, Dossier>> save(int profile, Character character) =>
+      _map(
+        () async => Dossier(
+          character: character,
+          savedAt: await source.save(
+            profile,
+            CharacterDto.fromEntity(character),
+          ),
+        ),
+      );
+  @override
+  Future<Either<Failure, void>> remove(int profile, int character) =>
+      _map(() => source.remove(profile, character));
+}

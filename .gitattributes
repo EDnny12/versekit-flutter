@@ -1,0 +1,4 @@
+# Preserve intentional Markdown hard breaks in the supplied PRD.
+/docs/VerseKit/PRD_VerseKit_v3.md whitespace=-blank-at-eol
+# Preserve whitespace emitted by the pinned Freezed generator.
+*.freezed.dart whitespace=-blank-at-eol
