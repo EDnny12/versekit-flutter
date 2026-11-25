@@ -272,6 +272,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     final pages = [
       HomeScreen(
         onContinue: _continue,
+        onSignOut: _signOut,
         onNavigate: (i) => setState(() => tab = i),
       ),
       ExploreScreen(

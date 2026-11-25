@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/copilot_provider.dart';
 import '../providers/intelligence_settings_provider.dart';
 import '../providers/local_model_status_provider.dart';
+import '../providers/composition_providers.dart';
 import '../../domain/entities/intelligence_preferences.dart';
 
 import '../../domain/entities/character.dart';
@@ -124,7 +125,17 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
           onSubmitted: (_) => search(),
         ),
         const SizedBox(height: 12),
+        if (model.activeName.isNotEmpty)
+          TextFormField(
+            key: ValueKey('active-name-${model.surfaceRevision}'),
+            initialValue: model.activeName,
+            decoration: const InputDecoration(labelText: 'Nombre activo'),
+            onChanged: (value) => ref
+                .read(copilotControllerProvider(widget.profileId).notifier)
+                .setActiveName(value),
+          ),
         DropdownButtonFormField<String>(
+          key: ValueKey('filter-${model.filter}'),
           initialValue: model.filter,
           decoration: const InputDecoration(labelText: 'Estado'),
           items: const [
@@ -246,6 +257,8 @@ class _IntelligenceSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(intelligenceSettingsProvider(profileId));
+    final connection = ref.watch(publicConnectionProvider);
+    final configured = ref.watch(cloudConfiguredProvider);
     return ExpansionTile(
       title: const Text('Ajustes de inteligencia'),
       subtitle: const Text('El resultado indica el motor utilizado.'),
@@ -304,6 +317,30 @@ class _IntelligenceSettings extends ConsumerWidget {
                 onChanged: (allowed) => ref
                     .read(intelligenceSettingsProvider(profileId).notifier)
                     .savePreferences(value.copyWith(cloudConsent: allowed)),
+              ),
+              ListTile(
+                title: Text(
+                  !configured
+                      ? 'Gemini no configurado'
+                      : !value.cloudConsent ||
+                            value.mode == IntelligenceMode.local ||
+                            value.mode == IntelligenceMode.rules
+                      ? 'Gemini desactivado'
+                      : connection == ConnectivityState.offline
+                      ? 'Gemini sin conexión'
+                      : 'Gemini disponible para intentar',
+                ),
+                subtitle: Text(
+                  !configured
+                      ? 'La aplicación necesita configuración de Firebase para usar la nube.'
+                      : !value.cloudConsent ||
+                            value.mode == IntelligenceMode.local ||
+                            value.mode == IntelligenceMode.rules
+                      ? 'Revisa el modo y el permiso de nube.'
+                      : connection == ConnectivityState.offline
+                      ? 'Conéctate para intentar la nube; puedes usar reglas o IA local.'
+                      : 'La disponibilidad se confirmará al realizar una solicitud apta.',
+                ),
               ),
               const _LocalModelStatus(),
               const ListTile(

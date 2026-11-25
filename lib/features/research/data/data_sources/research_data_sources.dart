@@ -21,7 +21,8 @@ class CatalogDataSource {
   CatalogDataSource(this.client);
   final http.Client client;
   Future<CatalogResponse> search(String query, String status, int page) async {
-    if (!validPublicCatalogQuery(query)) {
+    if (!validPublicCatalogQuery(query) ||
+        !const ['', 'alive', 'dead', 'unknown'].contains(status)) {
       throw const FormatException('Invalid catalog query');
     }
     final uri = Uri.https('rickandmortyapi.com', '/api/character/', {

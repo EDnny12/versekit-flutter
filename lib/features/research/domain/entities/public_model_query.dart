@@ -63,22 +63,39 @@ class PublicModelQuery {
       'smith',
     };
     if (tokens.any((token) => !vocabulary.contains(token))) return null;
-    const aliases = {
-      'rick': 'Rick Sanchez',
-      'morty': 'Morty Smith',
-      'summer': 'Summer Smith',
-      'beth': 'Beth Smith',
-      'jerry': 'Jerry Smith',
+    const completeNames = {
+      'rick sanchez': 'Rick Sanchez',
+      'morty smith': 'Morty Smith',
+      'summer smith': 'Summer Smith',
+      'beth smith': 'Beth Smith',
+      'jerry smith': 'Jerry Smith',
     };
     final names = <String>[];
-    for (final token in tokens) {
-      final name = aliases[token];
-      if (name != null && !names.contains(name)) names.add(name);
+    final consumed = <int>{};
+    for (var i = 0; i + 1 < tokens.length; i++) {
+      final name = completeNames['${tokens[i]} ${tokens[i + 1]}'];
+      if (name != null) {
+        if (names.contains(name)) return null;
+        names.add(name);
+        consumed.addAll([i, i + 1]);
+        i++;
+      }
     }
-    if (names.isEmpty || names.length > 2) return null;
-    // Surnames may only accompany the matching given name.
-    if (tokens.contains('sanchez') && !names.contains('Rick Sanchez') ||
-        tokens.contains('smith') && !names.any((n) => n.endsWith(' Smith'))) {
+    const entityTokens = {
+      'rick',
+      'morty',
+      'summer',
+      'beth',
+      'jerry',
+      'sanchez',
+      'smith',
+    };
+    if (names.isEmpty ||
+        names.length > 2 ||
+        tokens.indexed.any(
+          (entry) =>
+              entityTokens.contains(entry.$2) && !consumed.contains(entry.$1),
+        )) {
       return null;
     }
     return PublicModelQuery._(tokens.join(' '), List.unmodifiable(names));

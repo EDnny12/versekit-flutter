@@ -9,6 +9,47 @@ part of 'composition_providers.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 
+@ProviderFor(cloudConfigured)
+final cloudConfiguredProvider = CloudConfiguredProvider._();
+
+final class CloudConfiguredProvider
+    extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  CloudConfiguredProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'cloudConfiguredProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$cloudConfiguredHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return cloudConfigured(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$cloudConfiguredHash() => r'f94a09c1ca134374ab36f98f20c1aecf0efa149b';
+
 @ProviderFor(cloudComposer)
 final cloudComposerProvider = CloudComposerProvider._();
 
@@ -148,3 +189,160 @@ final class RouteCompositionProvider
 }
 
 String _$routeCompositionHash() => r'700c198418c6b3e7b6f79386dd4e4fb315dd048a';
+
+/// A short connectivity probe precedes any cloud request. It sends no query.
+
+@ProviderFor(publicConnectivity)
+final publicConnectivityProvider = PublicConnectivityProvider._();
+
+/// A short connectivity probe precedes any cloud request. It sends no query.
+
+final class PublicConnectivityProvider
+    extends
+        $FunctionalProvider<
+          Future<bool> Function(),
+          Future<bool> Function(),
+          Future<bool> Function()
+        >
+    with $Provider<Future<bool> Function()> {
+  /// A short connectivity probe precedes any cloud request. It sends no query.
+  PublicConnectivityProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'publicConnectivityProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$publicConnectivityHash();
+
+  @$internal
+  @override
+  $ProviderElement<Future<bool> Function()> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  Future<bool> Function() create(Ref ref) {
+    return publicConnectivity(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Future<bool> Function() value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Future<bool> Function()>(value),
+    );
+  }
+}
+
+String _$publicConnectivityHash() =>
+    r'84a42caac48defec6cc0031eebc38a9be2903359';
+
+/// Transport absence is definitive; transport presence does not prove internet.
+
+@ProviderFor(knownOffline)
+final knownOfflineProvider = KnownOfflineProvider._();
+
+/// Transport absence is definitive; transport presence does not prove internet.
+
+final class KnownOfflineProvider
+    extends
+        $FunctionalProvider<
+          Future<bool> Function(),
+          Future<bool> Function(),
+          Future<bool> Function()
+        >
+    with $Provider<Future<bool> Function()> {
+  /// Transport absence is definitive; transport presence does not prove internet.
+  KnownOfflineProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'knownOfflineProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$knownOfflineHash();
+
+  @$internal
+  @override
+  $ProviderElement<Future<bool> Function()> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  Future<bool> Function() create(Ref ref) {
+    return knownOffline(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Future<bool> Function() value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Future<bool> Function()>(value),
+    );
+  }
+}
+
+String _$knownOfflineHash() => r'6b997d2f268b7cb105e50035b780a4945b88ec11';
+
+@ProviderFor(PublicConnection)
+final publicConnectionProvider = PublicConnectionProvider._();
+
+final class PublicConnectionProvider
+    extends $NotifierProvider<PublicConnection, ConnectivityState> {
+  PublicConnectionProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'publicConnectionProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$publicConnectionHash();
+
+  @$internal
+  @override
+  PublicConnection create() => PublicConnection();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(ConnectivityState value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<ConnectivityState>(value),
+    );
+  }
+}
+
+String _$publicConnectionHash() => r'f3be91f2fa4730287ffa0df976448d10b42ea117';
+
+abstract class _$PublicConnection extends $Notifier<ConnectivityState> {
+  ConnectivityState build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<ConnectivityState, ConnectivityState>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<ConnectivityState, ConnectivityState>,
+              ConnectivityState,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}

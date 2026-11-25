@@ -19,6 +19,7 @@ class ArchiveScreen extends ConsumerStatefulWidget {
 
 class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   String localQuery = '';
+  String status = '';
   @override
   Widget build(BuildContext context) {
     final saved = ref.watch(
@@ -30,6 +31,9 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           (e) => e.character.name.toLowerCase().contains(
             localQuery.toLowerCase().trim(),
           ),
+        )
+        .where(
+          (e) => status.isEmpty || e.character.status.toLowerCase() == status,
         )
         .toList();
     return researchFrame(
@@ -47,6 +51,18 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
             labelText: 'Buscar en expedientes',
             prefixIcon: Icon(Icons.search),
           ),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: status,
+          decoration: const InputDecoration(labelText: 'Estado'),
+          items: const [
+            DropdownMenuItem(value: '', child: Text('Todos')),
+            DropdownMenuItem(value: 'alive', child: Text('Con vida')),
+            DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
+            DropdownMenuItem(value: 'unknown', child: Text('Desconocido')),
+          ],
+          onChanged: (value) => setState(() => status = value ?? ''),
         ),
         const SizedBox(height: 16),
         if (filtered.isEmpty)

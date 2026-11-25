@@ -2,21 +2,55 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/research_providers.dart';
+import '../../domain/entities/character.dart';
+import '../providers/composition_providers.dart';
 import '../widgets/research_content.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({
     super.key,
     required this.onContinue,
     required this.onNavigate,
+    required this.onSignOut,
   });
   final VoidCallback onContinue;
   final void Function(int) onNavigate;
+  final VoidCallback onSignOut;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(publicConnectionProvider.notifier).refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final saved = ref.watch(
       researchControllerProvider.select((s) => s.value?.saved ?? const []),
     );
+    final phone = ref.watch(
+      researchControllerProvider.select((s) => s.value?.profile?.phone ?? ''),
+    );
+    final masked = phone.length >= 4 ? maskPhone(phone) : '••••';
+    final connection = ref.watch(publicConnectionProvider);
     return researchFrame(
       context,
       'Multiverse Intelligence',
@@ -45,13 +79,36 @@ class HomeScreen extends ConsumerWidget {
                   'Tu espacio de investigación está listo para acompañarte, incluso cuando la conexión falla.',
                 ),
                 const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: onContinue,
-                  icon: const Icon(Icons.arrow_forward),
-                  label: const Text('Continuar investigación'),
-                ),
+                if (Theme.of(context).platform == TargetPlatform.android)
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      sizeVariant: ButtonSizeVariant.medium,
+                      shapeVariant: ButtonShapeVariant.round,
+                    ),
+                    onPressed: widget.onContinue,
+                    icon: const Icon(Icons.arrow_forward),
+                    label: const Text('Continuar investigación'),
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: widget.onContinue,
+                    icon: const Icon(Icons.arrow_forward),
+                    label: const Text('Continuar investigación'),
+                  ),
               ],
             ),
+          ),
+        ),
+        ListTile(
+          title: Text('Espacio local · $masked'),
+          subtitle: Text(switch (connection) {
+            ConnectivityState.offline => 'Sin conexión',
+            ConnectivityState.confirmed => 'Conexión confirmada',
+            ConnectivityState.unknown => 'Conexión sin confirmar',
+          }),
+          trailing: TextButton(
+            onPressed: widget.onSignOut,
+            child: const Text('Cambiar'),
           ),
         ),
         const SizedBox(height: 18),
@@ -71,7 +128,7 @@ class HomeScreen extends ConsumerWidget {
                   : 'Texto guardado en este dispositivo · imágenes requieren conexión',
             ),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => onNavigate(3),
+            onTap: () => widget.onNavigate(3),
           ),
         ),
         Card(
@@ -80,7 +137,7 @@ class HomeScreen extends ConsumerWidget {
             title: const Text('Explorar personajes'),
             subtitle: const Text('Catálogo público de Rick and Morty'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => onNavigate(1),
+            onTap: () => widget.onNavigate(1),
           ),
         ),
       ],

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:genkit/genkit.dart';
+
 import '../entities/composition_plan.dart';
 import '../entities/composition_input.dart';
 import '../entities/intelligence_preferences.dart';
@@ -19,11 +21,14 @@ class RoutedComposition {
 
 /// One generation may run at a time, including after a timeout, until the
 /// underlying provider completes. Revocation invalidates all later work.
+enum CloudFailure { permission, quota, timeout, unavailable }
+
 class RouteComposition {
   RouteComposition(this.cloud, this.local);
   final CompositionRepository cloud;
   final LocalIntelligenceRepository local;
   bool _busy = false;
+  CloudFailure? lastCloudFailure;
   void Function()? _cancelCurrent;
 
   void cancel() => _cancelCurrent?.call();
@@ -143,6 +148,7 @@ class RouteComposition {
       return null;
     }
     _busy = true;
+    lastCloudFailure = null;
     var active = true;
     bool isAllowed() => active && allowed();
     void stop() {
@@ -170,12 +176,22 @@ class RouteComposition {
       final result = await work.timeout(
         const Duration(seconds: 20),
         onTimeout: () {
+          lastCloudFailure = CloudFailure.timeout;
           stop();
           return null;
         },
       );
       return isAllowed() ? result : null;
+    } on GenkitException catch (error) {
+      lastCloudFailure = switch (error.status) {
+        StatusCode.permissionDenied => CloudFailure.permission,
+        StatusCode.resourceExhausted => CloudFailure.quota,
+        StatusCode.deadlineExceeded => CloudFailure.timeout,
+        _ => CloudFailure.unavailable,
+      };
+      return null;
     } catch (_) {
+      lastCloudFailure = CloudFailure.unavailable;
       return null;
     }
   }
@@ -217,12 +233,22 @@ class RouteComposition {
       final result = await work.timeout(
         const Duration(seconds: 20),
         onTimeout: () {
+          lastCloudFailure = CloudFailure.timeout;
           stop();
           return null;
         },
       );
       return isAllowed() ? result : null;
+    } on GenkitException catch (error) {
+      lastCloudFailure = switch (error.status) {
+        StatusCode.permissionDenied => CloudFailure.permission,
+        StatusCode.resourceExhausted => CloudFailure.quota,
+        StatusCode.deadlineExceeded => CloudFailure.timeout,
+        _ => CloudFailure.unavailable,
+      };
+      return null;
     } catch (_) {
+      lastCloudFailure = CloudFailure.unavailable;
       return null;
     }
   }

@@ -2,7 +2,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../domain/entities/character.dart';
-import '../../domain/entities/composition_input.dart';
 import '../../domain/entities/intelligence_preferences.dart';
 import '../../domain/use_cases/route_composition.dart';
 import '../../domain/entities/public_model_query.dart';
@@ -24,6 +23,7 @@ SearchSavedCharacters searchSavedCharactersUseCase(Ref ref) =>
 abstract class CopilotState with _$CopilotState {
   const factory CopilotState({
     @Default('') String filter,
+    @Default('') String activeName,
     @Default('Escribe un nombre para buscar en tus expedientes.')
     String message,
     List<Character>? matches,
@@ -43,6 +43,9 @@ abstract class CopilotState with _$CopilotState {
 class CopilotController extends _$CopilotController {
   int _revision = 0;
   bool _generationActive = false;
+  String? _lastQuery;
+  bool _filterOverridden = false;
+  bool _nameOverridden = false;
   @override
   CopilotState build(int profileId) {
     final router = ref.watch(routeCompositionProvider);
@@ -53,7 +56,22 @@ class CopilotController extends _$CopilotController {
     return const CopilotState();
   }
 
+  void setActiveName(String value) {
+    _nameOverridden = true;
+    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    _generationActive = false;
+    _revision++;
+    state = state.copyWith(
+      activeName: value,
+      matches: null,
+      summary: null,
+      loading: false,
+      publicResults: false,
+    );
+  }
+
   void setFilter(String value) {
+    _filterOverridden = true;
     if (_generationActive) ref.read(routeCompositionProvider).cancel();
     _generationActive = false;
     _revision++;
@@ -115,12 +133,57 @@ class CopilotController extends _$CopilotController {
       );
       return;
     }
+    final normalizedQuery = query.trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      ' ',
+    );
+    if (_lastQuery != normalizedQuery) {
+      _lastQuery = normalizedQuery;
+      _filterOverridden = false;
+      _nameOverridden = false;
+    }
     final projected = PublicModelQuery.project(query);
+    if (projected == null &&
+        RegExp(
+          r'catalogo publico',
+        ).hasMatch(normalizedQuery.replaceAll('á', 'a').replaceAll('ú', 'u')) &&
+        RegExp(r'\bentre\s+(rick|morty)\s+y\s+(rick|morty)\b')
+            .hasMatch(normalizedQuery)) {
+      _revision++;
+      state = state.copyWith(
+        loading: false,
+        matches: null,
+        summary: null,
+        message: 'Indica los nombres completos o busca cada personaje para elegirlo.',
+      );
+      return;
+    }
     if (projected != null) {
       await _submitPublicModel(projected, characters);
       return;
     }
-    final request = const InterpretCopilot().execute(query, state.filter);
+    var request = const InterpretCopilot().execute(query, state.filter);
+    if ((_filterOverridden || _nameOverridden) &&
+        (request.intent == CopilotIntent.searchPublic ||
+            request.intent == CopilotIntent.searchLocal)) {
+      request = CopilotRequest(
+        request.intent,
+        name: _nameOverridden ? state.activeName.trim() : request.name,
+        status: _filterOverridden ? state.filter : request.status,
+      );
+    }
+    if (_nameOverridden && !validPublicCatalogQuery(request.name)) {
+      state = state.copyWith(
+        loading: false,
+        matches: null,
+        message: 'Prueba un nombre de personaje.',
+      );
+      return;
+    }
+    if (request.intent == CopilotIntent.searchPublic ||
+        request.intent == CopilotIntent.searchLocal) {
+      state = state.copyWith(activeName: request.name, filter: request.status);
+    }
     final currentMode = ref
         .read(intelligenceSettingsProvider(profileId))
         .value
@@ -167,8 +230,8 @@ class CopilotController extends _$CopilotController {
           if (interpreted.intent == CopilotIntent.searchLocal) {
             final matches = search.execute(
               characters,
-              interpreted.name,
-              interpreted.status,
+              _nameOverridden ? state.activeName.trim() : interpreted.name,
+              _filterOverridden ? state.filter : interpreted.status,
             );
             state = state.copyWith(
               loading: false,
@@ -321,28 +384,16 @@ class CopilotController extends _$CopilotController {
             b.characters.length == 1 &&
             a.characters.single.id != b.characters.single.id) {
           final matches = [a.characters.single, b.characters.single];
-          final routed = await _compose(
-            capturedRef,
-            'compare',
-            matches,
-            () => !obsolete && capturedRef.mounted && revision == _revision,
-          );
-          if (obsolete || !capturedRef.mounted || revision != _revision) return;
-          if (routed?.plan.reverse == true) {
-            matches.setAll(0, matches.reversed.toList());
-          }
           final left = matches.first;
           final right = matches.last;
           state = state.copyWith(
             loading: false,
             publicResults: true,
             matches: matches,
-            summary: routed?.plan.layout == 'list'
-                ? null
-                : '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+            summary:
+                '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
             surfaceRevision: state.surfaceRevision + 1,
-            message:
-                '${routed?.engine ?? 'Asistente por reglas'} · Comparación · API pública',
+            message: 'Asistente por reglas · Comparación · API pública',
           );
         } else {
           _offerComparison(a?.characters ?? [], b.characters, true);
@@ -362,26 +413,14 @@ class CopilotController extends _$CopilotController {
           );
         } else {
           final matches = page.characters.take(20).toList();
-          final routed = await _compose(
-            capturedRef,
-            'search',
-            matches,
-            () => !obsolete && capturedRef.mounted && revision == _revision,
-          );
-          if (obsolete || !capturedRef.mounted || revision != _revision) return;
-          if (routed?.plan.reverse == true) {
-            matches.setAll(0, matches.reversed.toList());
-          }
           state = state.copyWith(
             loading: false,
             matches: matches,
             publicResults: true,
-            summary: routed?.plan.layout == 'summary'
-                ? '${matches.length} coincidencias en esta página.'
-                : null,
+            summary: null,
             surfaceRevision: state.surfaceRevision + 1,
             message:
-                '${routed?.engine ?? 'Asistente por reglas'} · API pública · primera página${page.hasNext ? " (hay más resultados)" : ""}.',
+                'Asistente por reglas · API pública · primera página${page.hasNext ? " (hay más resultados)" : ""}.',
           );
         }
       }
@@ -406,6 +445,7 @@ class CopilotController extends _$CopilotController {
       publicResults: false,
       message: 'Consultando el catálogo público…',
     );
+    var fallbackReason = 'No se pudo usar Gemini';
     void fallback() {
       if (!allowed()) return;
       final search = capturedRef.read(searchSavedCharactersUseCaseProvider);
@@ -419,7 +459,8 @@ class CopilotController extends _$CopilotController {
         publicResults: false,
         summary: null,
         surfaceRevision: state.surfaceRevision + 1,
-        message: 'Asistente por reglas · mostrando expedientes locales.',
+        message:
+            '$fallbackReason · Asistente por reglas · mostrando expedientes locales.',
       );
     }
 
@@ -431,6 +472,7 @@ class CopilotController extends _$CopilotController {
       if (!preferences.cloudConsent ||
           (preferences.mode != IntelligenceMode.cloud &&
               preferences.mode != IntelligenceMode.automatic)) {
+        fallbackReason = 'Activa el modo y el permiso de nube para usar Gemini';
         fallback();
         return;
       }
@@ -440,34 +482,41 @@ class CopilotController extends _$CopilotController {
           !offline && await capturedRef.read(publicConnectivityProvider)();
       if (!allowed()) return;
       if (!online) {
+        fallbackReason = offline ? 'Sin conexión' : 'Conexión sin confirmar';
         fallback();
         return;
       }
       final search = capturedRef.read(searchCatalogUseCaseProvider);
+      // Resolve all named entities before any model invocation. A paginated
+      // result cannot establish uniqueness for the complete catalog.
+      final verified = <String, Character>{};
+      for (final name in query.names) {
+        final response = await search.execute(name, '', 1);
+        if (!allowed()) return;
+        final page = response.fold((_) => null, (value) => value);
+        if (page == null || page.hasNext) {
+          fallback();
+          return;
+        }
+        final exact = page.characters
+            .where((c) => c.name.toLowerCase() == name.toLowerCase())
+            .toList();
+        if (exact.length != 1 ||
+            verified.values.any((c) => c.id == exact.single.id)) {
+          fallback();
+          return;
+        }
+        verified[name] = exact.single;
+      }
       Future<List<Character>?> read(String intent, List<String> names) async {
-        if ((intent != 'search' && intent != 'compare') ||
+        if (!allowed() ||
+            (intent != 'search' && intent != 'compare') ||
             names.length != (intent == 'search' ? 1 : 2) ||
             names.toSet().length != names.length ||
-            names.any((name) => !query.names.contains(name))) {
+            names.any((name) => !verified.containsKey(name))) {
           return null;
         }
-        final results = <Character>[];
-        for (final name in names) {
-          if (!allowed()) return null;
-          final response = await search.execute(name, '', 1);
-          if (!allowed()) return null;
-          final page = response.fold((_) => null, (value) => value);
-          if (page == null) return null;
-          final exact = page.characters
-              .where((c) => c.name.toLowerCase() == name.toLowerCase())
-              .toList();
-          if (exact.length != 1 ||
-              results.any((c) => c.id == exact.single.id)) {
-            return null;
-          }
-          results.add(exact.single);
-        }
-        return results;
+        return names.map((name) => verified[name]!).toList();
       }
 
       _generationActive = true;
@@ -482,6 +531,15 @@ class CopilotController extends _$CopilotController {
           );
       if (!allowed()) return;
       if (result == null) {
+        fallbackReason = switch (capturedRef
+            .read(routeCompositionProvider)
+            .lastCloudFailure) {
+          CloudFailure.permission =>
+            'Gemini rechazó el acceso; revisa la configuración',
+          CloudFailure.quota => 'Gemini alcanzó su límite; intenta más tarde',
+          CloudFailure.timeout => 'Gemini tardó demasiado; intenta de nuevo',
+          _ => 'Gemini no está disponible; revisa la configuración e intenta de nuevo',
+        };
         fallback();
         return;
       }
@@ -615,38 +673,6 @@ class CopilotController extends _$CopilotController {
       message:
           'Asistente por reglas · Comparación · ${state.comparisonPublic ? 'API pública' : 'Expedientes locales'}',
     );
-  }
-
-  Future<RoutedComposition?> _compose(
-    Ref capturedRef,
-    String intent,
-    List<Character> matches,
-    bool Function() allowed,
-  ) async {
-    try {
-      final preferences = await capturedRef.read(
-        intelligenceSettingsProvider(profileId).future,
-      );
-      if (!allowed()) return null;
-      final input = CompositionInput.fromPublic(intent, matches);
-      if (input == null) return null;
-      // The public catalog request succeeded before this point: this is an
-      // actual connectivity check, independent of transport type.
-      _generationActive = true;
-      return await capturedRef
-          .read(routeCompositionProvider)
-          .execute(
-            preferences: preferences,
-            publicData: true,
-            online: true,
-            input: input,
-            allowed: allowed,
-          );
-    } catch (_) {
-      return null;
-    } finally {
-      if (allowed()) _generationActive = false;
-    }
   }
 
   void cancel() {

@@ -65,6 +65,10 @@ void main() {
       'tele\u0301fono Juan',
       'dirección Ana',
       'direccio\u0301n Ana',
+      'contraseña secreta',
+      'password Rick',
+      'Clave azul',
+      'abc123xyz',
     ]) {
       await expectLater(source.search(query, '', 1), throwsFormatException);
     }

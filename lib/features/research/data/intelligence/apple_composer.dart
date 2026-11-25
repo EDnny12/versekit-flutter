@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter_foundation_models/flutter_foundation_models.dart';
 
@@ -7,6 +8,24 @@ import '../../domain/entities/composition_input.dart';
 import '../../domain/repositories/local_intelligence_repository.dart';
 import '../../domain/use_cases/interpret_copilot.dart';
 import '../../domain/use_cases/parse_local_intent.dart';
+
+GenerationSchema _schema(String name, Map<String, List<String>?> fields) =>
+    GenerationSchema(
+      dependencies: [],
+      root: StructGenerationSchema(
+        name: name,
+        properties: [
+          for (final entry in fields.entries)
+            DynamicGenerationSchemaProperty(
+              name: entry.key,
+              schema: ValueGenerationSchema(
+                type: 'String',
+                enumValues: entry.value,
+              ),
+            ),
+        ],
+      ),
+    );
 
 class AppleComposer implements LocalIntelligenceRepository {
   @override
@@ -41,12 +60,18 @@ class AppleComposer implements LocalIntelligenceRepository {
     );
     try {
       if (!allowed()) return null;
-      final result = await session.respondTo(
+      final result = await session.respondToWithSchema(
         prompt,
+        schema: _schema('ArchiveIntent', {
+          'intent': ['search', 'readiness', 'compare', 'unsupported'],
+          'name': null,
+          'secondName': null,
+          'status': ['', 'alive', 'dead', 'unknown'],
+        }),
         options: GenerationOptions(maximumResponseTokens: 128),
       );
       if (!allowed()) return null;
-      return const ParseLocalIntent().execute(result.content);
+      return const ParseLocalIntent().execute(jsonEncode(result.content.value));
     } finally {
       await session.dispose();
     }
@@ -63,11 +88,19 @@ class AppleComposer implements LocalIntelligenceRepository {
     );
     try {
       if (!allowed()) return null;
-      final response = await session.respondTo(
+      final response = await session.respondToWithSchema(
         input.question,
+        schema: _schema('Composition', {
+          'intent': ['search', 'compare'],
+          'layout': ['list', 'summary'],
+          'order': ['source', 'reverse'],
+        }),
         options: GenerationOptions(maximumResponseTokens: 128),
       );
-      return CompositionPlan.parse(response.content, input.intent);
+      return CompositionPlan.parse(
+        jsonEncode(response.content.value),
+        input.intent,
+      );
     } finally {
       await session.dispose();
     }

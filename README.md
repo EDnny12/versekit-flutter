@@ -87,7 +87,7 @@ El desarrollo y el recorrido offline se pueden ejecutar con el archivo de config
 
 `GEMINI_MODEL` permite seleccionar un modelo admitido por Firebase AI Logic. El valor de ejemplo es `gemini-3.8-flash`. Los límites y costes dependen de la configuración de la cuenta y la variante del modelo. [Configuración de Firebase AI Logic](https://firebase.google.com/docs/ai-logic) · [App Check y Play Integrity](https://firebase.google.com/docs/app-check/android/play-integrity-provider) · [Modelos disponibles](https://firebase.google.com/docs/ai-logic/models)
 
-Para comprobar la interpretación en nube, usa una solicitud pública como **«En el catálogo público, ¿qué diferencias hay entre Rick y Morty?»**. La ruta de lenguaje natural aplica una proyección local de vocabulario y personajes públicos conocidos antes de habilitar la herramienta de lectura. Esta ruta acepta los nombres Rick, Morty, Summer, Beth y Jerry. Los expedientes y las solicitudes privadas se procesan en el dispositivo.
+Para comprobar la interpretación en nube, usa una solicitud pública como **«En el catálogo público, ¿qué diferencias hay entre Rick Sanchez y Morty Smith?»**. La app verifica los nombres completos en el catálogo antes de habilitar la herramienta de lectura. La consulta «Compara a Rick y Morty» permite elegir entre las coincidencias con el asistente por reglas. Los expedientes y las solicitudes privadas se procesan en el dispositivo.
 
 ## Verificación y decisiones
 

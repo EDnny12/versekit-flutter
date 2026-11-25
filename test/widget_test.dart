@@ -1198,6 +1198,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Rick');
     await tester.tap(find.text('Preguntar a Copilot'));
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Rick · Alive · Human'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar expediente'));

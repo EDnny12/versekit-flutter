@@ -33,8 +33,28 @@ void main() {
               'id': 1,
               'phone': '+521234567890',
               'query': 'Rick',
+              'status': 'alive',
+              'last_id': 1,
             });
-            await db.insert('profiles', {'id': 2, 'phone': '+521234567891'});
+            await db.insert('profiles', {
+              'id': 2,
+              'phone': '+521234567891',
+              'query': 'Morty',
+              'status': 'dead',
+              'last_id': 2,
+            });
+            await db.insert('dossiers', {
+              'profile_id': 1,
+              'character_id': 1,
+              'snapshot': '{"name":"Rick"}',
+              'saved_at': '2026-01-01',
+            });
+            await db.insert('dossiers', {
+              'profile_id': 2,
+              'character_id': 2,
+              'snapshot': '{"name":"Morty"}',
+              'saved_at': '2026-01-02',
+            });
             await db.insert('settings', {'key': 'active', 'value': '1'});
           },
         ),
@@ -44,6 +64,26 @@ void main() {
       final repository = LocalRepositoryImpl(source);
       try {
         expect((await source.activeProfile())?['query'], 'Rick');
+        expect((await source.activeProfile())?['status'], 'alive');
+        expect((await source.activeProfile())?['last_id'], 1);
+        expect(
+          (await source.db.rawQuery('PRAGMA user_version'))
+              .single
+              .values
+              .single,
+          2,
+        );
+        expect(
+          (await source.db.rawQuery('PRAGMA foreign_keys'))
+              .single
+              .values
+              .single,
+          1,
+        );
+        expect(
+          await source.db.query('dossiers', orderBy: 'profile_id'),
+          hasLength(2),
+        );
         expect(
           (await repository.preferences(1)).fold((e) => throw e, (v) => v),
           const IntelligencePreferences(),
@@ -75,6 +115,29 @@ void main() {
             const IntelligencePreferences(mode: IntelligenceMode.rules),
           );
           expect((await reopened.activeProfile())?['query'], 'Rick');
+          expect((await reopened.activeProfile())?['status'], 'alive');
+          expect((await reopened.activeProfile())?['last_id'], 1);
+          expect(
+            (await reopened.db.query(
+              'profiles',
+              where: 'id = ?',
+              whereArgs: [2],
+            )).single['query'],
+            'Morty',
+          );
+          expect(
+            (await reopened.db.query(
+              'dossiers',
+              where: 'profile_id = ?',
+              whereArgs: [2],
+            )).single['snapshot'],
+            '{"name":"Morty"}',
+          );
+          expect(
+            (await LocalRepositoryImpl(reopened).preferences(2))
+                .fold((e) => throw e, (v) => v),
+            const IntelligencePreferences(),
+          );
         } finally {
           await reopened.db.close();
         }

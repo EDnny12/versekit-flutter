@@ -4,6 +4,8 @@ import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.DownloadStatus
 import io.flutter.plugin.common.EventChannel
 import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.TextPart
+import com.google.mlkit.genai.prompt.generateContentRequest
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -74,7 +76,8 @@ class MainActivity : FlutterActivity() {
                                 if (prompt == null || prompt.length > 1024 || model.checkStatus() != FeatureStatus.AVAILABLE) {
                                     result.error("unavailable", "Model is not ready", null)
                                 } else {
-                                    val response = withTimeout(20_000) { model.generateContent(prompt) }
+                                    val request = generateContentRequest(TextPart(prompt)) { maxOutputTokens = 128 }
+                                    val response = withTimeout(20_000) { model.generateContent(request) }
                                     result.success(response.candidates.firstOrNull()?.text)
                                 }
                             }

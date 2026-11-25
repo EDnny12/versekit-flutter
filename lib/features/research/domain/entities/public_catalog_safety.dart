@@ -8,9 +8,17 @@ bool containsPrivateIdentifier(String value) {
       .replaceAll('é', 'e')
       .replaceAll('í', 'i')
       .replaceAll('ó', 'o')
-      .replaceAll('ú', 'u');
+      .replaceAll('ú', 'u')
+      .replaceAll('ñ', 'n');
   if (RegExp(
-    r'\b(telefono|celular|perfil|nota|notas|usuario|direccion|correo)\b',
+    r'\b(telefono|celular|perfil|nota|notas|usuario|direccion|correo|contrasena|clave|password|passwd|passcode|credential|credentials|credencial|credenciales|secret|secreto|token|api[ -]?key)\b',
+  ).hasMatch(classified)) {
+    return true;
+  }
+  // Mixed alphanumeric compact strings commonly represent credentials.
+  if (RegExp(
+    r'\b(?=[a-z0-9]{6,}\b)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*[0-9])[a-z0-9]+\b',
+    caseSensitive: false,
   ).hasMatch(classified)) {
     return true;
   }
@@ -35,7 +43,8 @@ bool validPublicCatalogQuery(String value) {
       .replaceAll('é', 'e')
       .replaceAll('í', 'i')
       .replaceAll('ó', 'o')
-      .replaceAll('ú', 'u');
+      .replaceAll('ú', 'u')
+      .replaceAll('ñ', 'n');
   return query.length <= 60 &&
       RegExp(r"^[\p{L}\p{M}0-9 .'-]+$", unicode: true).hasMatch(query) &&
       RegExp(r'\p{L}', unicode: true).hasMatch(query) &&
