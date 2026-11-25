@@ -133,6 +133,9 @@ class CopilotController extends _$CopilotController {
   }
 
   Future<void> submit(String query, List<Character> characters) async {
+    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    _generationActive = false;
+    _revision++;
     state = state.copyWith(
       comparisonFirst: null,
       comparisonSecond: null,
@@ -140,8 +143,14 @@ class CopilotController extends _$CopilotController {
       secondChoice: null,
     );
     if (containsPrivateIdentifier(query)) {
-      _revision++;
+      _lastQuery = null;
+      _filterOverridden = false;
+      _nameOverridden = false;
       state = state.copyWith(
+        nameSearchActive: false,
+        comparisonMode: true,
+        activeName: '',
+        filter: '',
         loading: false,
         matches: null,
         summary: null,
@@ -166,8 +175,12 @@ class CopilotController extends _$CopilotController {
         ).hasMatch(normalizedQuery.replaceAll('á', 'a').replaceAll('ú', 'u')) &&
         RegExp(r'\bentre\s+(rick|morty)\s+y\s+(rick|morty)\b')
             .hasMatch(normalizedQuery)) {
-      _revision++;
       state = state.copyWith(
+        nameSearchActive: false,
+        comparisonMode: true,
+        activeName: '',
+        filter: '',
+        publicResults: false,
         loading: false,
         matches: null,
         summary: null,
@@ -513,22 +526,26 @@ class CopilotController extends _$CopilotController {
       message: 'Consultando el catálogo público…',
     );
     var fallbackReason = 'No se pudo usar Gemini';
+    IntelligencePreferences? preferences;
     Future<void> fallback() async {
       if (!allowed()) return;
-      final preferences = await capturedRef.read(
-        intelligenceSettingsProvider(profileId).future,
-      );
-      if (!allowed()) return;
-      if (preferences.mode == IntelligenceMode.automatic ||
-          preferences.mode == IntelligenceMode.local) {
+      final availablePreferences = preferences;
+      if (availablePreferences != null &&
+          (availablePreferences.mode == IntelligenceMode.automatic ||
+              availablePreferences.mode == IntelligenceMode.local)) {
         _generationActive = true;
-        final interpreted = await capturedRef
-            .read(routeCompositionProvider)
-            .interpretLocal(
-              preferences: preferences,
-              prompt: query.text,
-              allowed: allowed,
-            );
+        CopilotRequest? interpreted;
+        try {
+          interpreted = await capturedRef
+              .read(routeCompositionProvider)
+              .interpretLocal(
+                preferences: availablePreferences,
+                prompt: query.text,
+                allowed: allowed,
+              );
+        } catch (_) {
+          // The rules path remains available if the native interpreter fails.
+        }
         if (!allowed()) return;
         _generationActive = false;
         bool sameName(String actual, String expected) =>
@@ -601,13 +618,21 @@ class CopilotController extends _$CopilotController {
     }
 
     try {
-      final preferences = await capturedRef.read(
-        intelligenceSettingsProvider(profileId).future,
-      );
+      late final IntelligencePreferences loadedPreferences;
+      try {
+        loadedPreferences = await capturedRef.read(
+          intelligenceSettingsProvider(profileId).future,
+        );
+      } catch (_) {
+        fallbackReason = 'No se pudo cargar la configuración de inteligencia; revísala e intenta de nuevo';
+        await fallback();
+        return;
+      }
+      preferences = loadedPreferences;
       if (!allowed()) return;
-      if (!preferences.cloudConsent ||
-          (preferences.mode != IntelligenceMode.cloud &&
-              preferences.mode != IntelligenceMode.automatic)) {
+      if (!loadedPreferences.cloudConsent ||
+          (loadedPreferences.mode != IntelligenceMode.cloud &&
+              loadedPreferences.mode != IntelligenceMode.automatic)) {
         fallbackReason = 'Activa el modo y el permiso de nube para usar Gemini';
         await fallback();
         return;
@@ -660,7 +685,7 @@ class CopilotController extends _$CopilotController {
       final result = await capturedRef
           .read(routeCompositionProvider)
           .queryPublic(
-            preferences: preferences,
+            preferences: loadedPreferences,
             online: online,
             query: query,
             read: read,

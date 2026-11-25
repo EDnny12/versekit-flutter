@@ -1122,6 +1122,22 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Estado'), findsOneWidget);
+      for (final invalid in [
+        'En el catálogo público compara entre Rick y Morty',
+        'Busca contraseña azul',
+      ]) {
+        await controller.submit(invalid, [routing.rick, routing.morty]);
+        await tester.pumpAndSettle();
+        expect(find.text('Nombre activo'), findsNothing);
+        expect(find.text('Estado'), findsNothing);
+        expect(container.read(copilotControllerProvider(1)).matches, isNull);
+        expect(
+          container.read(copilotControllerProvider(1)).comparisonFirst,
+          isNull,
+        );
+        await controller.submit('Morty', [routing.rick, routing.morty]);
+        await tester.pumpAndSettle();
+      }
       await controller.submit(
         'En el catálogo público compara Rick Sanchez y Morty Smith',
         [routing.rick, routing.morty],

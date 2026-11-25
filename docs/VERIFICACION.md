@@ -67,7 +67,7 @@ La columna de evidencia distingue pruebas automatizadas, compilaciones anteriore
 | AC04 | PASS | D1 abrió una ficha de la API y D3 verificó el resultado vacío en una compilación anterior. |
 | AC05 | PASS | D4 verificó el scroll. Pruebas de deduplicación, descarte de una búsqueda antigua y reintento. |
 | AC06 | PASS | Pruebas de repositorio SQLite y flujos de detalle con fallos de escritura inyectados. D1 guardó una ficha real. |
-| AC07 | PASS | D19 verificó guardado, modo avión, cierre forzado, recuperación y lectura de la copia SQLite en el APK de entrega. |
+| AC07 | PASS | D19 verificó guardado, modo avión, cierre forzado, recuperación y lectura de la copia SQLite en la compilación anterior D16. D31 verificó la lectura de dos fichas SQLite sin conexión en el APK D30. |
 | AC08 | PASS | D19 eliminó una ficha en modo avión y comprobó su ausencia tras reiniciar el proceso. |
 | AC09 | PASS | D20 verificó los dos archivos con fichas reales, el acceso offline y la retirada de una copia sin afectar al otro perfil. La prueba SQLite cubre la misma independencia mediante el ID común. |
 | AC10 | PASS | Pruebas de revisión de sesión: respuestas tardías, invalidación, cambio de perfil y recuperación de contexto individual. |

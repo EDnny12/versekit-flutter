@@ -202,6 +202,62 @@ class CountingCatalog implements CatalogRepository {
   }
 }
 
+class ThrowingCatalog extends CountingCatalog {
+  @override
+  Future<Either<Failure, CatalogPage>> search(
+    String query,
+    String status,
+    int page,
+  ) async => throw StateError('catalog failure');
+}
+
+class ExactLocal extends FakeLocal {
+  @override
+  Future<CopilotRequest?> interpret(
+    String prompt,
+    bool Function() allowed,
+  ) async {
+    interpretations++;
+    return const CopilotRequest(
+      CopilotIntent.searchLocal,
+      name: 'Rick Sanchez',
+    );
+  }
+}
+
+class RecoveringLocal extends FakeLocal {
+  @override
+  Future<CopilotRequest?> interpret(String prompt, bool Function() allowed) {
+    interpretations++;
+    if (interpretations == 1) throw StateError('native failure');
+    return Future.value(const CopilotRequest(CopilotIntent.readiness));
+  }
+}
+
+class RecoveringPublicCloud extends FakeCloud implements PublicModelRepository {
+  int publicCalls = 0;
+  @override
+  Future<PublicModelResult?> queryPublic(
+    PublicModelQuery query,
+    Future<List<Character>?> Function(String, List<String>) read,
+    bool Function() allowed,
+  ) {
+    publicCalls++;
+    if (publicCalls == 1) throw StateError('cloud failure');
+    return Future.value(
+      PublicModelResult([
+        rick,
+      ], const CompositionPlan(layout: 'list', reverse: false)),
+    );
+  }
+}
+
+class ThrowingLocal extends FakeLocal {
+  @override
+  Future<CopilotRequest?> interpret(String prompt, bool Function() allowed) =>
+      throw StateError('native failure');
+}
+
 class EmptyCatalog extends CountingCatalog {
   @override
   Future<Either<Failure, CatalogPage>> search(
@@ -1040,6 +1096,243 @@ void main() {
       isNull,
     );
   });
+  test(
+    'failed preferences use rules locally without cloud or catalog',
+    () async {
+      final cloud = ModelLedCloud();
+      final catalog = CountingCatalog();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => throw StateError('private detail'),
+          ),
+          catalogRepositoryProvider.overrideWith((ref) => catalog),
+          cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      await controller.submit('En el catálogo público muestra a Rick Sanchez', [
+        rick,
+        morty,
+      ]);
+      var state = container.read(copilotControllerProvider(1));
+      expect(state.loading, isFalse);
+      expect(state.matches, [rick]);
+      expect(state.publicResults, isFalse);
+      expect(state.message, contains('revísala e intenta de nuevo'));
+      expect(state.message, isNot(contains('private detail')));
+      await controller.submit(
+        'En el catálogo público compara Rick Sanchez y Morty Smith',
+        [rick, morty],
+      );
+      state = container.read(copilotControllerProvider(1));
+      expect(state.loading, isFalse);
+      expect(state.matches, [rick, morty]);
+      expect(state.publicResults, isFalse);
+      expect(cloud.publicCalls, 0);
+      expect(catalog.calls, isEmpty);
+    },
+  );
+
+  test('late preferences failure cannot restore a cancelled result', () async {
+    final pending = Completer<LocalRepository>();
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) => pending.future),
+      ],
+    );
+    final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+    addTearDown(() {
+      sub.close();
+      container.dispose();
+    });
+    final controller = container.read(copilotControllerProvider(1).notifier);
+    final request = controller.submit(
+      'En el catálogo público muestra a Rick Sanchez',
+      [rick],
+    );
+    controller.cancel();
+    pending.completeError(StateError('synthetic'));
+    await request;
+    final state = container.read(copilotControllerProvider(1));
+    expect(state.loading, isFalse);
+    expect(state.matches, isNull);
+    expect(state.message, 'Consulta cancelada.');
+  });
+
+  for (final invalid in [
+    'En el catálogo público compara entre Rick y Morty',
+    'Busca contraseña azul',
+  ]) {
+    test('validation rejects stale pending results: $invalid', () async {
+      final pending = Completer<LocalRepository>();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) => pending.future),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      final request = controller.submit(
+        'En el catálogo público muestra a Rick Sanchez',
+        [rick],
+      );
+      await controller.submit(invalid, [rick]);
+      final message = container.read(copilotControllerProvider(1)).message;
+      pending.completeError(StateError('synthetic'));
+      await request;
+      final state = container.read(copilotControllerProvider(1));
+      expect(state.message, message);
+      expect(state.loading, isFalse);
+      expect(state.matches, isNull);
+      expect(state.comparisonFirst, isNull);
+      expect(state.comparisonSecond, isNull);
+    });
+  }
+
+  test(
+    'private rejection clears overrides before retrying the same projection',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => PreferenceLocal(),
+          ),
+          cloudConfiguredProvider.overrideWithValue(false),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      const query = 'En el catálogo público muestra a Rick Sanchez';
+      await controller.submit(query, [rick, morty]);
+      controller.setActiveName('Morty');
+      controller.setFilter('dead');
+      await controller.submit('Busca contraseña azul', [rick, morty]);
+      await controller.submit(query, [rick, morty]);
+      final state = container.read(copilotControllerProvider(1));
+      expect(state.activeName, 'Rick Sanchez');
+      expect(state.filter, isEmpty);
+      expect(state.matches, [rick]);
+    },
+  );
+
+  for (final failure in ['connectivity', 'catalog']) {
+    test('$failure exception preserves automatic native fallback', () async {
+      final preferences = PreferenceLocal()
+        ..value = const IntelligencePreferences(
+          mode: IntelligenceMode.automatic,
+          cloudConsent: true,
+        );
+      final local = ExactLocal();
+      final cloud = ModelLedCloud();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => preferences),
+          localComposerProvider.overrideWith((ref) => local),
+          cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
+          knownOfflineProvider.overrideWithValue(() async {
+            if (failure == 'connectivity') {
+              throw StateError('connectivity failure');
+            }
+            return false;
+          }),
+          publicConnectivityProvider.overrideWithValue(() async => true),
+          catalogRepositoryProvider.overrideWith((ref) => ThrowingCatalog()),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      await container.read(copilotControllerProvider(1).notifier).submit(
+        'En el catálogo público muestra a Rick Sanchez',
+        [rick],
+      );
+      final state = container.read(copilotControllerProvider(1));
+      expect(local.interpretations, 1);
+      expect(cloud.publicCalls, 0);
+      expect(state.loading, isFalse);
+      expect(state.matches, [rick]);
+      expect(state.message, contains('Modelo local de prueba'));
+    });
+  }
+
+  test('router recovers after synchronous native failure', () async {
+    final local = RecoveringLocal();
+    final router = RouteComposition(FakeCloud(), local);
+    const preferences = IntelligencePreferences(mode: IntelligenceMode.local);
+    Future<CopilotRequest?> run() => router.interpretLocal(
+      preferences: preferences,
+      prompt: 'consulta',
+      allowed: () => true,
+    );
+    expect(await run(), isNull);
+    expect((await run())?.intent, CopilotIntent.readiness);
+    expect(local.interpretations, 2);
+  });
+
+  test('router recovers after synchronous public model failure', () async {
+    final cloud = RecoveringPublicCloud();
+    final router = RouteComposition(cloud, FakeLocal());
+    const preferences = IntelligencePreferences(
+      mode: IntelligenceMode.cloud,
+      cloudConsent: true,
+    );
+    final query = PublicModelQuery.project(
+      'En el catálogo público muestra a Rick Sanchez',
+    )!;
+    Future<PublicQueryOutcome> run() => router.queryPublic(
+      preferences: preferences,
+      online: true,
+      query: query,
+      read: (_, _) async => [rick],
+      allowed: () => true,
+    );
+    expect((await run()).failure, CloudFailure.unavailable);
+    expect((await run()).result?.characters, [rick]);
+    expect(cloud.publicCalls, 2);
+  });
+
+  test('native interpreter exception falls through to rules', () async {
+    final preferences = PreferenceLocal()
+      ..value = const IntelligencePreferences(mode: IntelligenceMode.local);
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => preferences),
+        localComposerProvider.overrideWith((ref) => ThrowingLocal()),
+      ],
+    );
+    final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+    addTearDown(() {
+      sub.close();
+      container.dispose();
+    });
+    await container.read(copilotControllerProvider(1).notifier).submit(
+      'En el catálogo público muestra a Rick Sanchez',
+      [rick],
+    );
+    final state = container.read(copilotControllerProvider(1));
+    expect(state.loading, isFalse);
+    expect(state.matches, [rick]);
+    expect(state.message, contains('Asistente por reglas'));
+  });
+
   test(
     'projected single search respects status and edited name in fallback',
     () async {

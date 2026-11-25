@@ -152,10 +152,9 @@ class RouteComposition {
     }
 
     _cancelCurrent = stop;
-    final work = (cloud as PublicModelRepository).queryPublic(
-      query,
-      read,
-      isAllowed,
+    final work = Future<PublicModelResult?>.sync(
+      () =>
+          (cloud as PublicModelRepository).queryPublic(query, read, isAllowed),
     );
     work.then(
       (_) {
@@ -204,7 +203,9 @@ class RouteComposition {
     }
 
     _cancelCurrent = stop;
-    final work = local.interpret(prompt, isAllowed);
+    final work = Future<CopilotRequest?>.sync(
+      () => local.interpret(prompt, isAllowed),
+    );
     work.then(
       (_) {
         _busy = false;
