@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:genkit/genkit.dart';
-
 import '../entities/composition_plan.dart';
 import '../entities/composition_input.dart';
 import '../entities/intelligence_preferences.dart';
@@ -21,14 +19,12 @@ class RoutedComposition {
 
 /// One generation may run at a time, including after a timeout, until the
 /// underlying provider completes. Revocation invalidates all later work.
-enum CloudFailure { permission, quota, timeout, unavailable }
 
 class RouteComposition {
   RouteComposition(this.cloud, this.local);
   final CompositionRepository cloud;
   final LocalIntelligenceRepository local;
   bool _busy = false;
-  CloudFailure? lastCloudFailure;
   void Function()? _cancelCurrent;
 
   void cancel() => _cancelCurrent?.call();
@@ -131,7 +127,7 @@ class RouteComposition {
     }
   }
 
-  Future<PublicModelResult?> queryPublic({
+  Future<PublicQueryOutcome> queryPublic({
     required IntelligencePreferences preferences,
     required bool online,
     required PublicModelQuery query,
@@ -145,10 +141,9 @@ class RouteComposition {
         (preferences.mode != IntelligenceMode.cloud &&
             preferences.mode != IntelligenceMode.automatic) ||
         cloud is! PublicModelRepository) {
-      return null;
+      return const PublicQueryOutcome();
     }
     _busy = true;
-    lastCloudFailure = null;
     var active = true;
     bool isAllowed() => active && allowed();
     void stop() {
@@ -173,26 +168,17 @@ class RouteComposition {
       },
     );
     try {
-      final result = await work.timeout(
-        const Duration(seconds: 20),
-        onTimeout: () {
-          lastCloudFailure = CloudFailure.timeout;
-          stop();
-          return null;
-        },
-      );
-      return isAllowed() ? result : null;
-    } on GenkitException catch (error) {
-      lastCloudFailure = switch (error.status) {
-        StatusCode.permissionDenied => CloudFailure.permission,
-        StatusCode.resourceExhausted => CloudFailure.quota,
-        StatusCode.deadlineExceeded => CloudFailure.timeout,
-        _ => CloudFailure.unavailable,
-      };
-      return null;
+      final result = await work.timeout(const Duration(seconds: 20));
+      return PublicQueryOutcome(result: isAllowed() ? result : null);
+    } on TimeoutException {
+      stop();
+      return const PublicQueryOutcome(failure: CloudFailure.timeout);
+    } on CloudGenerationException catch (error) {
+      return PublicQueryOutcome(failure: isAllowed() ? error.failure : null);
     } catch (_) {
-      lastCloudFailure = CloudFailure.unavailable;
-      return null;
+      return PublicQueryOutcome(
+        failure: isAllowed() ? CloudFailure.unavailable : null,
+      );
     }
   }
 
@@ -233,22 +219,12 @@ class RouteComposition {
       final result = await work.timeout(
         const Duration(seconds: 20),
         onTimeout: () {
-          lastCloudFailure = CloudFailure.timeout;
           stop();
           return null;
         },
       );
       return isAllowed() ? result : null;
-    } on GenkitException catch (error) {
-      lastCloudFailure = switch (error.status) {
-        StatusCode.permissionDenied => CloudFailure.permission,
-        StatusCode.resourceExhausted => CloudFailure.quota,
-        StatusCode.deadlineExceeded => CloudFailure.timeout,
-        _ => CloudFailure.unavailable,
-      };
-      return null;
     } catch (_) {
-      lastCloudFailure = CloudFailure.unavailable;
       return null;
     }
   }

@@ -15,6 +15,22 @@ import '../../domain/repositories/composition_repository.dart';
 
 /// Initializes only after explicit profile consent and an eligible public query.
 class CloudComposer implements CompositionRepository, PublicModelRepository {
+  static CloudGenerationException _failure(Object? cause) {
+    final status = cause is GenkitException ? cause.status : null;
+    return CloudGenerationException(switch (status) {
+      StatusCode.permissionDenied => CloudFailure.permission,
+      StatusCode.resourceExhausted => CloudFailure.quota,
+      StatusCode.deadlineExceeded => CloudFailure.timeout,
+      _ => CloudFailure.unavailable,
+    });
+  }
+
+  static void checkResult(GenerateResult<dynamic> response) {
+    if (response.finishReason == FinishReason.failed) {
+      throw _failure(response.cause);
+    }
+  }
+
   static const _apiKey = String.fromEnvironment('FIREBASE_API_KEY');
   static const _appId = String.fromEnvironment('FIREBASE_APP_ID');
   static const _senderId = String.fromEnvironment(
@@ -151,9 +167,9 @@ class CloudComposer implements CompositionRepository, PublicModelRepository {
     late final Genkit ai;
     try {
       ai = await (_initializing ??= _initialize());
-    } catch (_) {
+    } catch (error) {
       _initializing = null;
-      rethrow;
+      throw _failure(error);
     }
     if (!allowed()) return null;
     _publicQuery = query;
@@ -195,16 +211,18 @@ class CloudComposer implements CompositionRepository, PublicModelRepository {
           },
         ),
       );
+      checkResult(response);
       if (!allowed() ||
           _toolCalls != 1 ||
           _publicIntent == null ||
           _publicCharacters == null ||
-          response.finishReason == FinishReason.failed ||
           response.finishReason == FinishReason.aborted) {
         return null;
       }
       final plan = CompositionPlan.parse(response.text, _publicIntent!);
       return plan == null ? null : PublicModelResult(_publicCharacters!, plan);
+    } on GenkitException catch (error) {
+      throw _failure(error);
     } finally {
       _publicQuery = null;
       _publicRead = null;
@@ -223,9 +241,9 @@ class CloudComposer implements CompositionRepository, PublicModelRepository {
     late final Genkit ai;
     try {
       ai = await (_initializing ??= _initialize());
-    } catch (_) {
+    } catch (error) {
       _initializing = null;
-      rethrow;
+      throw _failure(error);
     }
     if (!allowed()) return null;
     // Only a reconstructed public question and verified catalog facts cross this boundary.
@@ -266,12 +284,14 @@ class CloudComposer implements CompositionRepository, PublicModelRepository {
           },
         ),
       );
-      if (response.finishReason == FinishReason.failed ||
-          response.finishReason == FinishReason.aborted) {
+      checkResult(response);
+      if (response.finishReason == FinishReason.aborted) {
         return null;
       }
       if (!allowed() || _toolCalls != 1) return null;
       return CompositionPlan.parse(response.text, input.intent);
+    } on GenkitException catch (error) {
+      throw _failure(error);
     } finally {
       _facts = null;
       _allowed = null;

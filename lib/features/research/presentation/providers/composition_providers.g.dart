@@ -327,7 +327,7 @@ final class PublicConnectionProvider
   }
 }
 
-String _$publicConnectionHash() => r'f3be91f2fa4730287ffa0df976448d10b42ea117';
+String _$publicConnectionHash() => r'9e2af1a03de1e53a308405495ff445dc0bd34937';
 
 abstract class _$PublicConnection extends $Notifier<ConnectivityState> {
   ConnectivityState build();

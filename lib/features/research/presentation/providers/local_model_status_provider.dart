@@ -6,8 +6,10 @@ import 'research_providers.dart';
 
 part 'local_model_status_provider.g.dart';
 
-@Riverpod(retry: noRetry)
+@Riverpod(keepAlive: true, retry: noRetry)
 class LocalModelStatus extends _$LocalModelStatus {
+  bool _preparing = false;
+  int _statusRevision = 0;
   @override
   Future<String> build() async {
     try {
@@ -17,7 +19,25 @@ class LocalModelStatus extends _$LocalModelStatus {
     }
   }
 
+  Future<void> refresh() async {
+    if (_preparing) return;
+    final revision = ++_statusRevision;
+    try {
+      final status = await ref.read(localComposerProvider).status();
+      if (ref.mounted && !_preparing && revision == _statusRevision) {
+        state = AsyncData(status);
+      }
+    } catch (_) {
+      if (ref.mounted && !_preparing && revision == _statusRevision) {
+        state = const AsyncData('unavailable');
+      }
+    }
+  }
+
   Future<void> prepare() async {
+    if (_preparing) return;
+    _preparing = true;
+    _statusRevision++;
     final capturedRef = ref;
     state = const AsyncData('checking');
     final composer = capturedRef.read(localComposerProvider);
@@ -37,6 +57,7 @@ class LocalModelStatus extends _$LocalModelStatus {
     } catch (_) {
       if (capturedRef.mounted) state = const AsyncData('failed');
     } finally {
+      _preparing = false;
       await subscription?.cancel();
     }
   }

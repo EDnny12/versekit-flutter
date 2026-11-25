@@ -69,6 +69,11 @@ void main() {
       'password Rick',
       'Clave azul',
       'abc123xyz',
+      'PIN 7',
+      'recovery phrase',
+      'OTP',
+      'frases de recuperación',
+      'seed phrase',
     ]) {
       await expectLater(source.search(query, '', 1), throwsFormatException);
     }

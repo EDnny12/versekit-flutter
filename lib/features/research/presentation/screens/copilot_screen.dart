@@ -38,7 +38,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      ref.invalidate(localModelStatusProvider);
+      ref.read(localModelStatusProvider.notifier).refresh();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       final controller = ref.read(
@@ -125,7 +125,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
           onSubmitted: (_) => search(),
         ),
         const SizedBox(height: 12),
-        if (model.activeName.isNotEmpty)
+        if (model.activeName.isNotEmpty || model.nameSearchActive)
           TextFormField(
             key: ValueKey('active-name-${model.surfaceRevision}'),
             initialValue: model.activeName,

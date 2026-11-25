@@ -26,10 +26,13 @@ Los criterios corresponden al [PRD](VerseKit/PRD_VerseKit_v3.md). La evidencia s
 | D18 · Integración iOS de entrega | `flutter test integration_test/adaptive_smoke_test.dart -d <simulador> --reporter expanded` pasó en iPhone 17 con iOS 27.2 sobre el código de D16. Verificó autenticación, barra Liquid Glass, áreas seguras, desplazamiento bajo el encabezado y retorno desde una ficha con datos sintéticos. |
 | D19 · Recorrido Android de entrega | D16 instalado en Android 16/API 36. Se abrió y guardó Morty Smith desde el resultado de la API en A2UI. Con modo avión activo y Wi‑Fi apagado, se recuperó la ficha desde el resumen y la búsqueda local después de detener el proceso. Se quitó la ficha, se confirmó su ausencia tras otro reinicio y se abrió un perfil sintético nuevo sin red con el archivo vacío. Al terminar se restableció la conexión. |
 | D20 · Aislamiento entre dos archivos con datos | En D16, el perfil A conservó Rick tras forzar el cierre en modo avión. El perfil B abrió un archivo vacío sin red. Con la conexión restablecida y el reintento del catálogo, B guardó Rick y Morty. Se desactivó la red otra vez, B quitó Rick y conservó Morty. Al volver a A sin red, su Rick seguía guardado y Morty no apareció. Se restauró la conexión y se abrió una ficha del catálogo. |
-| D21 · APK release actualizado | `build/VerseKit.apk`, 66 492 368 bytes, SHA-256 `aa151f514fa3d7135ac47099d39d7ff01c31135971472adda682b40a2bb49765`. Release universal Android 1.0.0+1, `com.ednny.versekit`, mínimo API 26 y objetivo 36. Firma APK v2 de demostración con la huella de certificado de D12 y coroutines core y Android 1.11.0. |
+| D21 · APK de estados y filtros | 66 492 368 bytes, SHA-256 `aa151f514fa3d7135ac47099d39d7ff01c31135971472adda682b40a2bb49765`. Release universal Android 1.0.0+1, `com.ednny.versekit`, mínimo API 26 y objetivo 36. Firma APK v2 de demostración con la huella de certificado de D12 y coroutines core y Android 1.11.0. |
 | D22 · Regresiones del código de entrega | `./scripts/check.sh --base 379a4b4 all` y `flutter test --no-pub --coverage --reporter expanded` pasaron 89 pruebas. La suite cubre credenciales antes de HTTP, ambigüedad antes de Gemini, errores sintéticos 403, 429 y timeout, cancelación al pasar a segundo plano y migración SQLite v1→v2 con datos. Verifica también identidad enmascarada, estados de conexión, filtro de archivo, cambio de filtro de Copilot y variante Android Expressive. LCOV registra 1 900 de 2 419 líneas Dart instrumentadas (78,54 %) fuera de archivos generados. |
 | D23 · Recorrido del APK D21 | Instalado en Android 16/API 36. Inicio mostró el perfil enmascarado y la conexión confirmada. Copilot mostró que Gemini carecía de configuración, rechazó credenciales sintéticas y mantuvo el filtro seleccionado al reenviar la consulta. La comparación ambigua pidió selección. En modo avión, Inicio indicó desconexión, el archivo filtró el Rick conservado por estado y «Cambiar» volvió al acceso local. Se restableció la conexión al terminar. |
 | D24 · iOS del código actualizado | `flutter build ios --no-codesign` pasó. El `Info.plist` empaquetado confirmó `CFBundleDisplayName=VerseKit`. Pasó `flutter test integration_test/adaptive_smoke_test.dart -d <simulador>` en iPhone 17 con iOS 27.2 sobre el mismo código. |
+| D25 · APK release de entrega | `build/VerseKit.apk`, 66 574 288 bytes, SHA-256 `851ccdcf4e46efa23698cb4a6969233330fbfd022e2574603a2422e6210c8da2`. `flutter build apk --release` pasó sin configuración de Firebase. Se verificaron firma APK v2 con la huella de D12 y coroutines core y Android 1.11.0. |
+| D26 · Copilot del APK D25 | En Android 16/API 36, Copilot rechazó una consulta con un PIN sintético. Una búsqueda pública sin coincidencias ofreció cambiar el nombre o el estado. Se forzó el cierre en modo avión con Wi‑Fi apagado, se reabrió VerseKit y se compararon las fichas de Rick y Morty de SQLite. |
+| D27 · Regresiones de los proveedores y de Copilot | `./scripts/check.sh --base c40a838 all` pasó formato, análisis y 97 pruebas. Los casos sintéticos cubren el formato de error de Genkit, respaldo nativo o por reglas, reescritura del nombre activo, catálogo sin coincidencias y preparación Android al cambiar de pestaña. `flutter build ios --no-codesign` y la integración en iPhone 17 simulado con iOS 27.2 pasaron en este corte. |
 
 ## Evaluación de Copilot
 
@@ -53,7 +56,7 @@ La columna de evidencia distingue pruebas automatizadas, compilaciones anteriore
 
 | ID | Estado | Evidencia o condición pendiente |
 | --- | --- | --- |
-| AC01 | PASS | D21 y D23. El APK de entrega se instaló y abrió sin proyecto Firebase ni credenciales. |
+| AC01 | PASS | D25 y D26. El APK de entrega se instaló y abrió sin proyecto Firebase ni credenciales. |
 | AC02 | PASS | Pruebas de normalización, código correcto e inválido en el widget, y equivalencia de prefijos con SQLite. |
 | AC03 | PASS | D1 recuperó la sesión tras detener el proceso. Pruebas de logout y restauración con repositorio local. |
 | AC04 | PASS | D1 abrió una ficha de la API y D3 verificó el resultado vacío en una compilación anterior. |
@@ -70,15 +73,15 @@ La columna de evidencia distingue pruebas automatizadas, compilaciones anteriore
 | AC15 | PASS | D9 abrió una ficha A2UI de la búsqueda pública y la guardó. D22 y D23 verificaron nombre con estado, filtro aplicado y edición del filtro. |
 | AC16 | PASS | D7 y D9 usan el archivo activo en modo avión. La prueba del intérprete valida consultas fuera de su gramática y la prueba de comparación offline usa exclusivamente expedientes. |
 | AC17 | PASS | D7 y D9 comprueban listado y resumen de preparación con el SDK A2UI y apertura de ficha mediante una acción. |
-| AC18 | PASS | Pruebas sintéticas de comparación, selección explícita en dos listas, rechazo de IDs ajenos y relectura de la copia actual. |
+| AC18 | PASS | D26 verificó una comparación de dos fichas SQLite en modo avión. Las pruebas cubren selección explícita, rechazo de IDs ajenos y relectura de la copia actual. |
 | AC19 | NOT RUN | Un proveedor sintético cubre una consulta pública fuera de la gramática de reglas y una lectura de catálogo solicitada por el modelo. La inferencia en vivo requiere un proyecto Firebase autorizado conectado a VerseKit. |
-| AC20 | PASS | El repositorio local contiene el código, README y plan. D21 y D23 identifican el APK entregado, su firma y su instalación. |
+| AC20 | PASS | El repositorio local contiene el código, README y plan. D25 y D26 identifican el APK entregado, su firma y su instalación. |
 | AC21 | NOT RUN | Pendiente configurar Firebase, registrar la firma del APK y ejecutar sideload en un Android elegible para App Check. |
 | AC22 | NOT RUN | D23 verifica arranque sin configuración y estado offline. D22 cubre retorno local con 403, 429 y timeout sintéticos. Queda la verificación contra el servicio real. |
 | AC23 | NOT RUN | Pruebas de esquema estricto, IDs manipulados, revocación durante ejecución y descarte de superficies tardías. Pendiente cubrir la generación real y sus variantes. |
 | AC24 | NOT RUN | SQLite y pruebas del router cubren opt-in, revocación y ausencia de llamadas de nube por modo y privacidad. Falta confirmar el servicio bajo App Check y sus límites reales. |
 | AC25 | NOT RUN | A2UI de listado y resumen comprobados en D9. Pruebas de comparación y selección cubren datos sintéticos. Pendiente ejecución generativa en vivo. |
-| AC26 | PASS | D15 cubre modo, conectividad, privacidad, consentimiento y caída de nube. La búsqueda sin transporte se resuelve en SQLite. |
+| AC26 | PASS | D15 y D27 cubren modo, conectividad, privacidad, consentimiento y caída de nube. El flujo de Copilot prueba respaldo nativo disponible o por reglas; D26 comprobó una comparación offline con SQLite. |
 | AC27 | NOT RUN | Compilación de Kotlin y APK con ML Kit oficial. D9 comprobó la degradación en el emulador y D15 comprobó eventos sintéticos de preparación, fallo y reintento. Pendiente verificar la preparación con AICore en hardware compatible. |
 | AC28 | NOT RUN | Requiere Android físico elegible, AICore listo y verificación en modo avión. |
 | AC29 | NOT RUN | Pruebas con proveedores sintéticos cubren revocación, cancelación y resultados tardíos. Falta validación de ciclo de vida, cuota y timeout en hardware. |

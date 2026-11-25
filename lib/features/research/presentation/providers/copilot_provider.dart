@@ -3,8 +3,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../domain/entities/character.dart';
 import '../../domain/entities/intelligence_preferences.dart';
-import '../../domain/use_cases/route_composition.dart';
 import '../../domain/entities/public_model_query.dart';
+import '../../domain/repositories/public_model_repository.dart';
 import '../../domain/entities/public_catalog_safety.dart';
 import 'composition_providers.dart';
 import 'intelligence_settings_provider.dart';
@@ -24,6 +24,7 @@ abstract class CopilotState with _$CopilotState {
   const factory CopilotState({
     @Default('') String filter,
     @Default('') String activeName,
+    @Default(false) bool nameSearchActive,
     @Default('Escribe un nombre para buscar en tus expedientes.')
     String message,
     List<Character>? matches,
@@ -182,7 +183,11 @@ class CopilotController extends _$CopilotController {
     }
     if (request.intent == CopilotIntent.searchPublic ||
         request.intent == CopilotIntent.searchLocal) {
-      state = state.copyWith(activeName: request.name, filter: request.status);
+      state = state.copyWith(
+        activeName: request.name,
+        filter: request.status,
+        nameSearchActive: true,
+      );
     }
     final currentMode = ref
         .read(intelligenceSettingsProvider(profileId))
@@ -235,6 +240,9 @@ class CopilotController extends _$CopilotController {
             );
             state = state.copyWith(
               loading: false,
+              activeName: _nameOverridden ? state.activeName : interpreted.name,
+              filter: _filterOverridden ? state.filter : interpreted.status,
+              nameSearchActive: true,
               matches: matches,
               publicResults: false,
               summary: null,
@@ -292,7 +300,11 @@ class CopilotController extends _$CopilotController {
       } else {
         _revision++;
         state = state.copyWith(
-          matches: characters.take(20).toList(),
+          matches: ref
+              .read(searchSavedCharactersUseCaseProvider)
+              .execute(characters, '', state.filter)
+              .take(20)
+              .toList(),
           summary: null,
           publicResults: false,
           loading: false,
@@ -419,8 +431,9 @@ class CopilotController extends _$CopilotController {
             publicResults: true,
             summary: null,
             surfaceRevision: state.surfaceRevision + 1,
-            message:
-                'Asistente por reglas · API pública · primera página${page.hasNext ? " (hay más resultados)" : ""}.',
+            message: matches.isEmpty
+                ? 'No hay coincidencias en el catálogo. Prueba otro nombre o estado.'
+                : 'Asistente por reglas · API pública · primera página${page.hasNext ? " (hay más resultados)" : ""}.',
           );
         }
       }
@@ -446,12 +459,76 @@ class CopilotController extends _$CopilotController {
       message: 'Consultando el catálogo público…',
     );
     var fallbackReason = 'No se pudo usar Gemini';
-    void fallback() {
+    Future<void> fallback() async {
       if (!allowed()) return;
+      final preferences = await capturedRef.read(
+        intelligenceSettingsProvider(profileId).future,
+      );
+      if (!allowed()) return;
+      if (preferences.mode == IntelligenceMode.automatic ||
+          preferences.mode == IntelligenceMode.local) {
+        _generationActive = true;
+        final interpreted = await capturedRef
+            .read(routeCompositionProvider)
+            .interpretLocal(
+              preferences: preferences,
+              prompt: query.text,
+              allowed: allowed,
+            );
+        if (!allowed()) return;
+        _generationActive = false;
+        bool sameName(String actual, String expected) =>
+            actual.trim().toLowerCase() == expected.toLowerCase();
+        final label = capturedRef.read(localComposerProvider).label;
+        if (interpreted?.intent == CopilotIntent.compare &&
+            query.names.length == 2 &&
+            sameName(interpreted!.name, query.names.first) &&
+            sameName(interpreted.secondName, query.names.last)) {
+          _localComparison(
+            CopilotRequest(
+              CopilotIntent.compare,
+              name: query.names.first,
+              secondName: query.names.last,
+            ),
+            characters,
+          );
+          state = state.copyWith(
+            message:
+                '$fallbackReason · $label · ${state.message.replaceFirst('Asistente por reglas · ', '')}',
+          );
+          return;
+        }
+        if (interpreted?.intent == CopilotIntent.searchLocal &&
+            query.names.length == 1 &&
+            sameName(interpreted!.name, query.names.single)) {
+          state = state.copyWith(
+            activeName: query.names.single,
+            filter: interpreted.status,
+            nameSearchActive: true,
+          );
+          this.search(query.names.single, characters);
+          state = state.copyWith(
+            message: '$fallbackReason · $label · Expedientes locales',
+          );
+          return;
+        }
+      }
       final search = capturedRef.read(searchSavedCharactersUseCaseProvider);
       final lists = query.names
           .map((name) => search.execute(characters, name, ''))
           .toList();
+      if (lists.length == 2) {
+        _localComparison(
+          CopilotRequest(
+            CopilotIntent.compare,
+            name: query.names.first,
+            secondName: query.names.last,
+          ),
+          characters,
+        );
+        state = state.copyWith(message: "$fallbackReason · ${state.message}");
+        return;
+      }
       final matches = lists.expand((items) => items).take(20).toList();
       state = state.copyWith(
         loading: false,
@@ -473,7 +550,12 @@ class CopilotController extends _$CopilotController {
           (preferences.mode != IntelligenceMode.cloud &&
               preferences.mode != IntelligenceMode.automatic)) {
         fallbackReason = 'Activa el modo y el permiso de nube para usar Gemini';
-        fallback();
+        await fallback();
+        return;
+      }
+      if (!capturedRef.read(cloudConfiguredProvider)) {
+        fallbackReason = 'Gemini no está configurado';
+        await fallback();
         return;
       }
       final offline = await capturedRef.read(knownOfflineProvider)();
@@ -483,7 +565,7 @@ class CopilotController extends _$CopilotController {
       if (!allowed()) return;
       if (!online) {
         fallbackReason = offline ? 'Sin conexión' : 'Conexión sin confirmar';
-        fallback();
+        await fallback();
         return;
       }
       final search = capturedRef.read(searchCatalogUseCaseProvider);
@@ -495,7 +577,7 @@ class CopilotController extends _$CopilotController {
         if (!allowed()) return;
         final page = response.fold((_) => null, (value) => value);
         if (page == null || page.hasNext) {
-          fallback();
+          await fallback();
           return;
         }
         final exact = page.characters
@@ -503,7 +585,7 @@ class CopilotController extends _$CopilotController {
             .toList();
         if (exact.length != 1 ||
             verified.values.any((c) => c.id == exact.single.id)) {
-          fallback();
+          await fallback();
           return;
         }
         verified[name] = exact.single;
@@ -530,22 +612,23 @@ class CopilotController extends _$CopilotController {
             allowed: allowed,
           );
       if (!allowed()) return;
-      if (result == null) {
-        fallbackReason = switch (capturedRef
-            .read(routeCompositionProvider)
-            .lastCloudFailure) {
+      if (result.result == null) {
+        fallbackReason = switch (result.failure) {
           CloudFailure.permission =>
             'Gemini rechazó el acceso; revisa la configuración',
           CloudFailure.quota => 'Gemini alcanzó su límite; intenta más tarde',
           CloudFailure.timeout => 'Gemini tardó demasiado; intenta de nuevo',
           _ => 'Gemini no está disponible; revisa la configuración e intenta de nuevo',
         };
-        fallback();
+        await fallback();
         return;
       }
-      final matches = result.characters.toList();
-      if (result.plan.reverse) matches.setAll(0, matches.reversed.toList());
-      final summary = result.plan.layout == 'summary'
+      final modelResult = result.result!;
+      final matches = modelResult.characters.toList();
+      if (modelResult.plan.reverse) {
+        matches.setAll(0, matches.reversed.toList());
+      }
+      final summary = modelResult.plan.layout == 'summary'
           ? matches
                 .map((c) => '${c.name}: ${c.status}, ${c.species}')
                 .join(' · ')
@@ -560,7 +643,7 @@ class CopilotController extends _$CopilotController {
       );
     } catch (_) {
       if (allowed()) {
-        fallback();
+        await fallback();
       }
     } finally {
       if (allowed()) _generationActive = false;

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:versekit/core/errors/failure.dart';
 import 'package:versekit/features/research/data/intelligence/apple_composer.dart';
+import 'package:versekit/features/research/data/intelligence/cloud_composer.dart';
 import 'package:versekit/features/research/data/intelligence/android_composer.dart';
 import 'package:versekit/features/research/presentation/providers/local_model_status_provider.dart';
 import 'package:versekit/features/research/domain/entities/research_models.dart';
@@ -109,7 +110,13 @@ class FailingModelCloud extends FakeCloud implements PublicModelRepository {
     Future<List<Character>?> Function(String, List<String>) read,
     bool Function() allowed,
   ) async {
-    throw GenkitException('synthetic private detail', status: status);
+    CloudComposer.checkResult(
+      GenerateResult<dynamic>(
+        ModelResponse(finishReason: FinishReason.failed),
+        cause: GenkitException('synthetic private detail', status: status),
+      ),
+    );
+    return null;
   }
 }
 
@@ -132,6 +139,18 @@ class CountingCatalog implements CatalogRepository {
         hasNext: false,
       ),
     );
+  }
+}
+
+class EmptyCatalog extends CountingCatalog {
+  @override
+  Future<Either<Failure, CatalogPage>> search(
+    String query,
+    String status,
+    int page,
+  ) async {
+    calls.add(query);
+    return const Right(CatalogPage(characters: [], hasNext: false));
   }
 }
 
@@ -186,6 +205,30 @@ class DownloadingLocal extends AndroidComposer {
   Future<String> status() async => 'downloadable';
   @override
   Future<String> prepare() => pending.future;
+}
+
+class ComparableLocal extends FakeLocal {
+  ComparableLocal(this.first, this.second);
+  final String first;
+  final String second;
+  @override
+  Future<CopilotRequest?> interpret(
+    String prompt,
+    bool Function() allowed,
+  ) async {
+    interpretations++;
+    return CopilotRequest(
+      CopilotIntent.compare,
+      name: first,
+      secondName: second,
+    );
+  }
+}
+
+class SlowStatusLocal extends DownloadingLocal {
+  Completer<String>? slowStatus;
+  @override
+  Future<String> status() => slowStatus?.future ?? Future.value('downloadable');
 }
 
 class PreferenceLocal extends existing.FakeLocal
@@ -297,6 +340,7 @@ void main() {
           ),
           catalogRepositoryProvider.overrideWith((ref) => catalog),
           cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
           knownOfflineProvider.overrideWithValue(() async => true),
         ],
       );
@@ -373,6 +417,7 @@ void main() {
         localRepositoryProvider.overrideWith((ref) async => prefs),
         catalogRepositoryProvider.overrideWith((ref) => catalog),
         cloudComposerProvider.overrideWith((ref) => cloud),
+        cloudConfiguredProvider.overrideWithValue(true),
       ],
     );
     final sub = container.listen(copilotControllerProvider(1), (_, _) {});
@@ -411,6 +456,7 @@ void main() {
           ),
           catalogRepositoryProvider.overrideWith((ref) => catalog),
           cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
           publicConnectivityProvider.overrideWithValue(() async => true),
         ],
       );
@@ -447,6 +493,7 @@ void main() {
         localRepositoryProvider.overrideWith((ref) async => prefs),
         catalogRepositoryProvider.overrideWith((ref) => catalog),
         cloudComposerProvider.overrideWith((ref) => cloud),
+        cloudConfiguredProvider.overrideWithValue(true),
         localComposerProvider.overrideWith((ref) => local),
         publicConnectivityProvider.overrideWithValue(() async => false),
       ],
@@ -499,6 +546,7 @@ void main() {
           localRepositoryProvider.overrideWith((ref) async => prefs),
           catalogRepositoryProvider.overrideWith((ref) => catalog),
           cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
           publicConnectivityProvider.overrideWithValue(() async => true),
         ],
       );
@@ -558,6 +606,7 @@ void main() {
           ),
           catalogRepositoryProvider.overrideWith((ref) => catalog),
           cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
           publicConnectivityProvider.overrideWithValue(() async => true),
         ],
       );
@@ -701,6 +750,7 @@ void main() {
         localRepositoryProvider.overrideWith((ref) async => PreferenceLocal()),
         catalogRepositoryProvider.overrideWith((ref) => PublicCatalog()),
         cloudComposerProvider.overrideWith((ref) => cloud),
+        cloudConfiguredProvider.overrideWithValue(true),
         knownOfflineProvider.overrideWithValue(() async => false),
       ],
     );
@@ -881,8 +931,8 @@ void main() {
         read: (_, _) async => [rick, morty],
         allowed: () => true,
       );
-      expect(result, isNull);
-      expect(router.lastCloudFailure, pair.$2);
+      expect(result.result, isNull);
+      expect(result.failure, pair.$2);
     }
   });
 
@@ -895,6 +945,7 @@ void main() {
         localRepositoryProvider.overrideWith((ref) async => PreferenceLocal()),
         catalogRepositoryProvider.overrideWith((ref) => catalog),
         cloudComposerProvider.overrideWith((ref) => cloud),
+        cloudConfiguredProvider.overrideWithValue(true),
         localComposerProvider.overrideWith((ref) => local),
       ],
     );
@@ -907,6 +958,11 @@ void main() {
       'Busca contraseña azul',
       'Busca password azul',
       'Busca abc123xyz',
+      'Busca a PIN 7',
+      'Busca a recovery phrase',
+      'Busca OTP',
+      'Busca frase de recuperación',
+      'Busca seed phrase',
     ]) {
       await container
           .read(copilotControllerProvider(1).notifier)
@@ -989,6 +1045,7 @@ void main() {
         localRepositoryProvider.overrideWith((ref) async => PreferenceLocal()),
         catalogRepositoryProvider.overrideWith((ref) => CountingCatalog()),
         cloudComposerProvider.overrideWith((ref) => cloud),
+        cloudConfiguredProvider.overrideWithValue(true),
         knownOfflineProvider.overrideWithValue(() async => false),
         publicConnectivityProvider.overrideWithValue(() async => true),
       ],
@@ -1034,5 +1091,135 @@ void main() {
       container.read(copilotControllerProvider(1)).matches?.single.name,
       'Morty Smith',
     );
+  });
+  test('automatic unavailable cloud tries local before rules without outbound calls', () async {
+    final prefs = PreferenceLocal()
+      ..value = const IntelligencePreferences(
+        mode: IntelligenceMode.automatic,
+        cloudConsent: true,
+      );
+    final local = FakeLocal();
+    final cloud = ModelLedCloud();
+    final catalog = CountingCatalog();
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => prefs),
+        localComposerProvider.overrideWith((ref) => local),
+        cloudComposerProvider.overrideWith((ref) => cloud),
+        cloudConfiguredProvider.overrideWithValue(false),
+        catalogRepositoryProvider.overrideWith((ref) => catalog),
+      ],
+    );
+    final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+    addTearDown(() {
+      sub.close();
+      container.dispose();
+    });
+    await container.read(copilotControllerProvider(1).notifier).submit(
+      'En el catálogo público compara Rick Sanchez y Morty Smith',
+      [rick, morty],
+    );
+    expect(local.interpretations, 1);
+    expect(cloud.publicCalls, 0);
+    expect(catalog.calls, isEmpty);
+    expect(
+      container.read(copilotControllerProvider(1)).summary,
+      contains('Morty'),
+    );
+  });
+
+  test('archive listing honors selected status', () async {
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => PreferenceLocal()),
+      ],
+    );
+    final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+    addTearDown(() {
+      sub.close();
+      container.dispose();
+    });
+    final controller = container.read(copilotControllerProvider(1).notifier);
+    controller.setFilter('alive');
+    final dead = morty.copyWith(status: 'Dead');
+    await controller.submit('Muéstrame mis expedientes', [rick, dead]);
+    expect(container.read(copilotControllerProvider(1)).matches, [rick]);
+  });
+  test(
+    'native fallback attributes accepted canonical comparison only',
+    () async {
+      for (final pair in [
+        (ComparableLocal('Rick Sanchez', 'Morty Smith'), true),
+        (ComparableLocal('Rick Sanchez', 'Summer Smith'), false),
+      ]) {
+        final prefs = PreferenceLocal()
+          ..value = const IntelligencePreferences(
+            mode: IntelligenceMode.automatic,
+            cloudConsent: true,
+          );
+        final container = ProviderContainer(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => prefs),
+            localComposerProvider.overrideWith((ref) => pair.$1),
+            cloudConfiguredProvider.overrideWithValue(false),
+          ],
+        );
+        final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+        await container.read(copilotControllerProvider(1).notifier).submit(
+          'En el catálogo público compara Rick Sanchez y Morty Smith',
+          [rick, morty],
+        );
+        final state = container.read(copilotControllerProvider(1));
+        expect(state.matches, [rick, morty]);
+        expect(state.message.contains('Modelo local de prueba'), pair.$2);
+        sub.close();
+        container.dispose();
+      }
+    },
+  );
+
+  test('stale refresh cannot overwrite completed preparation', () async {
+    final local = SlowStatusLocal();
+    final container = ProviderContainer(
+      overrides: [localComposerProvider.overrideWith((ref) => local)],
+    );
+    final sub = container.listen(localModelStatusProvider, (_, _) {});
+    addTearDown(() async {
+      sub.close();
+      container.dispose();
+      await local.events.close();
+    });
+    await container.read(localModelStatusProvider.future);
+    local.slowStatus = Completer<String>();
+    final refresh = container.read(localModelStatusProvider.notifier).refresh();
+    final prepare = container.read(localModelStatusProvider.notifier).prepare();
+    local.pending.complete('available');
+    await prepare;
+    local.slowStatus!.complete('downloadable');
+    await refresh;
+    expect(container.read(localModelStatusProvider).value, 'available');
+  });
+  test('normalized public 404 presents actionable empty results', () async {
+    final catalog = EmptyCatalog();
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => PreferenceLocal()),
+        catalogRepositoryProvider.overrideWith((ref) => catalog),
+        knownOfflineProvider.overrideWithValue(() async => false),
+      ],
+    );
+    final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+    addTearDown(() {
+      sub.close();
+      container.dispose();
+    });
+    await container
+        .read(copilotControllerProvider(1).notifier)
+        .submit('Busca a Rick', const []);
+    final state = container.read(copilotControllerProvider(1));
+    expect(catalog.calls, ['rick']);
+    expect(state.publicResults, true);
+    expect(state.matches, isEmpty);
+    expect(state.message, contains('Prueba otro nombre o estado'));
   });
 }

@@ -11,7 +11,7 @@ bool containsPrivateIdentifier(String value) {
       .replaceAll('ú', 'u')
       .replaceAll('ñ', 'n');
   if (RegExp(
-    r'\b(telefono|celular|perfil|nota|notas|usuario|direccion|correo|contrasena|clave|password|passwd|passcode|credential|credentials|credencial|credenciales|secret|secreto|token|api[ -]?key)\b',
+    r'\b(telefono|celular|perfil|nota|notas|usuario|direccion|correo|contrasena|clave|password|passwd|passcode|credential|credentials|credencial|credenciales|secret|secreto|token|pin|otp|recovery[ -]+phrase|seed(?:[ -]+phrase)?|frases?[ -]+de[ -]+recuperacion|api[ -]?key)\b',
   ).hasMatch(classified)) {
     return true;
   }

@@ -20,7 +20,7 @@ final class LocalModelStatusProvider
         argument: null,
         retry: noRetry,
         name: r'localModelStatusProvider',
-        isAutoDispose: true,
+        isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
@@ -33,7 +33,7 @@ final class LocalModelStatusProvider
   LocalModelStatus create() => LocalModelStatus();
 }
 
-String _$localModelStatusHash() => r'd7f33c7dc182b7f3836d43701716984f6bdad683';
+String _$localModelStatusHash() => r'8be5d95c1149701f2286005fe85f2e50312c161f';
 
 abstract class _$LocalModelStatus extends $AsyncNotifier<String> {
   FutureOr<String> build();

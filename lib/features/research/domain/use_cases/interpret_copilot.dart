@@ -38,7 +38,7 @@ class InterpretCopilot {
     if (RegExp(
       r'^(muestrame |ver )?(mis )?(expedientes|archivo)( locales)?[?.!]*$',
     ).hasMatch(normalized)) {
-      return const CopilotRequest(CopilotIntent.searchLocal);
+      return CopilotRequest(CopilotIntent.searchLocal, status: filter);
     }
     if (RegExp(
       r'^(que tengo disponible sin conexion|resumen (de |sin conexion|de mis )?expedientes|preparacion)[?.!]*$',

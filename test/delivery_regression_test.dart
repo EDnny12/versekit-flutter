@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:genkit/genkit.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:versekit/core/errors/failure.dart';
@@ -9,8 +10,10 @@ import 'package:versekit/features/research/domain/entities/research_models.dart'
 import 'package:versekit/features/research/domain/entities/intelligence_preferences.dart';
 import 'package:versekit/features/research/domain/entities/public_model_query.dart';
 import 'package:versekit/features/research/domain/use_cases/route_composition.dart';
+import 'package:versekit/features/research/domain/repositories/public_model_repository.dart';
 import 'package:versekit/features/research/presentation/providers/composition_providers.dart';
 import 'package:versekit/features/research/presentation/providers/copilot_provider.dart';
+import 'package:versekit/features/research/presentation/providers/local_model_status_provider.dart';
 import 'package:versekit/features/research/presentation/providers/research_providers.dart';
 import 'package:versekit/features/research/presentation/screens/archive_screen.dart';
 import 'package:versekit/features/research/presentation/screens/copilot_screen.dart';
@@ -181,6 +184,7 @@ void main() {
             (ref) => intelligence.CountingCatalog(),
           ),
           cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
           knownOfflineProvider.overrideWithValue(() async => false),
           publicConnectivityProvider.overrideWithValue(() async => true),
         ],
@@ -235,8 +239,8 @@ void main() {
       final query = PublicModelQuery.project(
         'En el catálogo público compara Rick Sanchez y Morty Smith',
       )!;
-      Future<void> run() async {
-        await router.queryPublic(
+      Future<PublicQueryOutcome> run() async {
+        return router.queryPublic(
           preferences: const IntelligencePreferences(
             mode: IntelligenceMode.cloud,
             cloudConsent: true,
@@ -252,8 +256,8 @@ void main() {
       await tester.pump();
       expect(cloud.publicCalls, 1);
       await tester.pump(const Duration(seconds: 21));
-      await first;
-      expect(router.lastCloudFailure, CloudFailure.timeout);
+      final outcome = await first;
+      expect(outcome.failure, CloudFailure.timeout);
       await run();
       expect(cloud.publicCalls, 1);
       cloud.pendingPublic!.complete();
@@ -262,4 +266,143 @@ void main() {
       expect(cloud.publicCalls, 2);
     },
   );
+  testWidgets('download survives leaving and returning to Copilot', (
+    tester,
+  ) async {
+    final local = intelligence.DownloadingLocal();
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith(
+          (ref) async => intelligence.PreferenceLocal(),
+        ),
+        localComposerProvider.overrideWith((ref) => local),
+        knownOfflineProvider.overrideWithValue(() async => true),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await local.events.close();
+    });
+    Widget page(bool show) => UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        home: Scaffold(
+          body: show
+              ? CopilotScreen(
+                  profileId: 1,
+                  characters: const [],
+                  onOpen: (_) {},
+                )
+              : const Text('Otra pestaña'),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajustes de inteligencia'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Preparar'), 200);
+    await tester.tap(find.text('Preparar'));
+    await tester.pump();
+    local.events.add('downloading');
+    await tester.pump();
+    await tester.pumpWidget(page(false));
+    await tester.pump();
+    local.events.add('available');
+    await tester.pump();
+    await tester.pumpWidget(page(true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajustes de inteligencia'));
+    await tester.pumpAndSettle();
+    expect(find.text('Modelo en dispositivo disponible'), findsOneWidget);
+    expect(container.read(localModelStatusProvider).value, 'available');
+    local.pending.complete('available');
+    await tester.pump();
+  });
+
+  testWidgets('active name editor remains mounted after clearing', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith(
+          (ref) async => intelligence.PreferenceLocal(),
+        ),
+        knownOfflineProvider.overrideWithValue(() async => true),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: CopilotScreen(
+              profileId: 1,
+              characters: const [intelligence.rick],
+              onOpen: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await container.read(copilotControllerProvider(1).notifier).submit(
+      'Rick',
+      const [intelligence.rick],
+    );
+    await tester.pump();
+    final editor = find.widgetWithText(TextFormField, 'Nombre activo');
+    expect(editor, findsOneWidget);
+    await tester.enterText(editor, '');
+    await tester.pump();
+    expect(editor, findsOneWidget);
+    await tester.enterText(editor, 'Morty');
+    expect(container.read(copilotControllerProvider(1)).activeName, 'Morty');
+  });
+  testWidgets('failed Genkit result shows recovery with local comparison', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith(
+          (ref) async => intelligence.PreferenceLocal(),
+        ),
+        cloudComposerProvider.overrideWith(
+          (ref) => intelligence.FailingModelCloud(StatusCode.permissionDenied),
+        ),
+        cloudConfiguredProvider.overrideWithValue(true),
+        catalogRepositoryProvider.overrideWith(
+          (ref) => intelligence.CountingCatalog(),
+        ),
+        knownOfflineProvider.overrideWithValue(() async => false),
+        publicConnectivityProvider.overrideWithValue(() async => true),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: CopilotScreen(
+              profileId: 1,
+              characters: const [intelligence.rick, intelligence.morty],
+              onOpen: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await container.read(copilotControllerProvider(1).notifier).submit(
+      'En el catálogo público compara Rick Sanchez y Morty Smith',
+      [intelligence.rick, intelligence.morty],
+    );
+    await tester.pumpAndSettle();
+    final state = container.read(copilotControllerProvider(1));
+    expect(state.message, contains('rechazó el acceso'));
+    expect(state.summary, contains('Morty Smith'));
+    expect(find.textContaining('rechazó el acceso'), findsOneWidget);
+  });
 }
