@@ -134,20 +134,21 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                 .read(copilotControllerProvider(widget.profileId).notifier)
                 .setActiveName(value),
           ),
-        DropdownButtonFormField<String>(
-          key: ValueKey('filter-${model.filter}'),
-          initialValue: model.filter,
-          decoration: const InputDecoration(labelText: 'Estado'),
-          items: const [
-            DropdownMenuItem(value: '', child: Text('Todos')),
-            DropdownMenuItem(value: 'alive', child: Text('Con vida')),
-            DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
-            DropdownMenuItem(value: 'unknown', child: Text('Desconocido')),
-          ],
-          onChanged: (v) => ref
-              .read(copilotControllerProvider(widget.profileId).notifier)
-              .setFilter(v ?? ''),
-        ),
+        if (!model.comparisonMode)
+          DropdownButtonFormField<String>(
+            key: ValueKey('filter-${model.filter}'),
+            initialValue: model.filter,
+            decoration: const InputDecoration(labelText: 'Estado'),
+            items: const [
+              DropdownMenuItem(value: '', child: Text('Todos')),
+              DropdownMenuItem(value: 'alive', child: Text('Con vida')),
+              DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
+              DropdownMenuItem(value: 'unknown', child: Text('Desconocido')),
+            ],
+            onChanged: (v) => ref
+                .read(copilotControllerProvider(widget.profileId).notifier)
+                .setFilter(v ?? ''),
+          ),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: model.loading ? null : search,

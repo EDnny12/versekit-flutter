@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$CopilotState {
 
- String get filter; String get activeName; bool get nameSearchActive; String get message; List<Character>? get matches; int get surfaceRevision; bool get publicResults; bool get loading; String? get summary; List<Character>? get comparisonFirst; List<Character>? get comparisonSecond; int? get firstChoice; int? get secondChoice; bool get comparisonPublic;
+ String get filter; String get activeName; bool get nameSearchActive; bool get comparisonMode; String get message; List<Character>? get matches; int get surfaceRevision; bool get publicResults; bool get loading; String? get summary; List<Character>? get comparisonFirst; List<Character>? get comparisonSecond; int? get firstChoice; int? get secondChoice; bool get comparisonPublic;
 /// Create a copy of CopilotState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $CopilotStateCopyWith<CopilotState> get copyWith => _$CopilotStateCopyWithImpl<C
 @override
 bool operator ==(Object other) {
   final _this = this as CopilotState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CopilotState&&(identical(other.filter, _this.filter) || other.filter == _this.filter)&&(identical(other.activeName, _this.activeName) || other.activeName == _this.activeName)&&(identical(other.nameSearchActive, _this.nameSearchActive) || other.nameSearchActive == _this.nameSearchActive)&&(identical(other.message, _this.message) || other.message == _this.message)&&const DeepCollectionEquality().equals(other.matches, _this.matches)&&(identical(other.surfaceRevision, _this.surfaceRevision) || other.surfaceRevision == _this.surfaceRevision)&&(identical(other.publicResults, _this.publicResults) || other.publicResults == _this.publicResults)&&(identical(other.loading, _this.loading) || other.loading == _this.loading)&&(identical(other.summary, _this.summary) || other.summary == _this.summary)&&const DeepCollectionEquality().equals(other.comparisonFirst, _this.comparisonFirst)&&const DeepCollectionEquality().equals(other.comparisonSecond, _this.comparisonSecond)&&(identical(other.firstChoice, _this.firstChoice) || other.firstChoice == _this.firstChoice)&&(identical(other.secondChoice, _this.secondChoice) || other.secondChoice == _this.secondChoice)&&(identical(other.comparisonPublic, _this.comparisonPublic) || other.comparisonPublic == _this.comparisonPublic));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CopilotState&&(identical(other.filter, _this.filter) || other.filter == _this.filter)&&(identical(other.activeName, _this.activeName) || other.activeName == _this.activeName)&&(identical(other.nameSearchActive, _this.nameSearchActive) || other.nameSearchActive == _this.nameSearchActive)&&(identical(other.comparisonMode, _this.comparisonMode) || other.comparisonMode == _this.comparisonMode)&&(identical(other.message, _this.message) || other.message == _this.message)&&const DeepCollectionEquality().equals(other.matches, _this.matches)&&(identical(other.surfaceRevision, _this.surfaceRevision) || other.surfaceRevision == _this.surfaceRevision)&&(identical(other.publicResults, _this.publicResults) || other.publicResults == _this.publicResults)&&(identical(other.loading, _this.loading) || other.loading == _this.loading)&&(identical(other.summary, _this.summary) || other.summary == _this.summary)&&const DeepCollectionEquality().equals(other.comparisonFirst, _this.comparisonFirst)&&const DeepCollectionEquality().equals(other.comparisonSecond, _this.comparisonSecond)&&(identical(other.firstChoice, _this.firstChoice) || other.firstChoice == _this.firstChoice)&&(identical(other.secondChoice, _this.secondChoice) || other.secondChoice == _this.secondChoice)&&(identical(other.comparisonPublic, _this.comparisonPublic) || other.comparisonPublic == _this.comparisonPublic));
 }
 
 
 @override
 int get hashCode {
   final _this = this as CopilotState;
-  return Object.hash(runtimeType,_this.filter,_this.activeName,_this.nameSearchActive,_this.message,const DeepCollectionEquality().hash(_this.matches),_this.surfaceRevision,_this.publicResults,_this.loading,_this.summary,const DeepCollectionEquality().hash(_this.comparisonFirst),const DeepCollectionEquality().hash(_this.comparisonSecond),_this.firstChoice,_this.secondChoice,_this.comparisonPublic);
+  return Object.hash(runtimeType,_this.filter,_this.activeName,_this.nameSearchActive,_this.comparisonMode,_this.message,const DeepCollectionEquality().hash(_this.matches),_this.surfaceRevision,_this.publicResults,_this.loading,_this.summary,const DeepCollectionEquality().hash(_this.comparisonFirst),const DeepCollectionEquality().hash(_this.comparisonSecond),_this.firstChoice,_this.secondChoice,_this.comparisonPublic);
 }
 
 @override
 String toString() {
   final _this = this as CopilotState;
-  return 'CopilotState(filter: ${_this.filter}, activeName: ${_this.activeName}, nameSearchActive: ${_this.nameSearchActive}, message: ${_this.message}, matches: ${_this.matches}, surfaceRevision: ${_this.surfaceRevision}, publicResults: ${_this.publicResults}, loading: ${_this.loading}, summary: ${_this.summary}, comparisonFirst: ${_this.comparisonFirst}, comparisonSecond: ${_this.comparisonSecond}, firstChoice: ${_this.firstChoice}, secondChoice: ${_this.secondChoice}, comparisonPublic: ${_this.comparisonPublic})';
+  return 'CopilotState(filter: ${_this.filter}, activeName: ${_this.activeName}, nameSearchActive: ${_this.nameSearchActive}, comparisonMode: ${_this.comparisonMode}, message: ${_this.message}, matches: ${_this.matches}, surfaceRevision: ${_this.surfaceRevision}, publicResults: ${_this.publicResults}, loading: ${_this.loading}, summary: ${_this.summary}, comparisonFirst: ${_this.comparisonFirst}, comparisonSecond: ${_this.comparisonSecond}, firstChoice: ${_this.firstChoice}, secondChoice: ${_this.secondChoice}, comparisonPublic: ${_this.comparisonPublic})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $CopilotStateCopyWith<$Res>  {
   factory $CopilotStateCopyWith(CopilotState value, $Res Function(CopilotState) _then) = _$CopilotStateCopyWithImpl;
 @useResult
 $Res call({
- String filter, String activeName, bool nameSearchActive, String message, List<Character>? matches, int surfaceRevision, bool publicResults, bool loading, String? summary, List<Character>? comparisonFirst, List<Character>? comparisonSecond, int? firstChoice, int? secondChoice, bool comparisonPublic
+ String filter, String activeName, bool nameSearchActive, bool comparisonMode, String message, List<Character>? matches, int surfaceRevision, bool publicResults, bool loading, String? summary, List<Character>? comparisonFirst, List<Character>? comparisonSecond, int? firstChoice, int? secondChoice, bool comparisonPublic
 });
 
 
@@ -68,11 +68,12 @@ class _$CopilotStateCopyWithImpl<$Res>
 
 /// Create a copy of CopilotState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? filter = null,Object? activeName = null,Object? nameSearchActive = null,Object? message = null,Object? matches = freezed,Object? surfaceRevision = null,Object? publicResults = null,Object? loading = null,Object? summary = freezed,Object? comparisonFirst = freezed,Object? comparisonSecond = freezed,Object? firstChoice = freezed,Object? secondChoice = freezed,Object? comparisonPublic = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? filter = null,Object? activeName = null,Object? nameSearchActive = null,Object? comparisonMode = null,Object? message = null,Object? matches = freezed,Object? surfaceRevision = null,Object? publicResults = null,Object? loading = null,Object? summary = freezed,Object? comparisonFirst = freezed,Object? comparisonSecond = freezed,Object? firstChoice = freezed,Object? secondChoice = freezed,Object? comparisonPublic = null,}) {
   return _then(CopilotState(
 filter: null == filter ? _self.filter : filter // ignore: cast_nullable_to_non_nullable
 as String,activeName: null == activeName ? _self.activeName : activeName // ignore: cast_nullable_to_non_nullable
 as String,nameSearchActive: null == nameSearchActive ? _self.nameSearchActive : nameSearchActive // ignore: cast_nullable_to_non_nullable
+as bool,comparisonMode: null == comparisonMode ? _self.comparisonMode : comparisonMode // ignore: cast_nullable_to_non_nullable
 as bool,message: null == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
 as String,matches: freezed == matches ? _self.matches : matches // ignore: cast_nullable_to_non_nullable
 as List<Character>?,surfaceRevision: null == surfaceRevision ? _self.surfaceRevision : surfaceRevision // ignore: cast_nullable_to_non_nullable
@@ -169,10 +170,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String filter,  String activeName,  bool nameSearchActive,  String message,  List<Character>? matches,  int surfaceRevision,  bool publicResults,  bool loading,  String? summary,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond,  int? firstChoice,  int? secondChoice,  bool comparisonPublic)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String filter,  String activeName,  bool nameSearchActive,  bool comparisonMode,  String message,  List<Character>? matches,  int surfaceRevision,  bool publicResults,  bool loading,  String? summary,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond,  int? firstChoice,  int? secondChoice,  bool comparisonPublic)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CopilotState() when $default != null:
-return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.message,_that.matches,_that.surfaceRevision,_that.publicResults,_that.loading,_that.summary,_that.comparisonFirst,_that.comparisonSecond,_that.firstChoice,_that.secondChoice,_that.comparisonPublic);case _:
+return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.comparisonMode,_that.message,_that.matches,_that.surfaceRevision,_that.publicResults,_that.loading,_that.summary,_that.comparisonFirst,_that.comparisonSecond,_that.firstChoice,_that.secondChoice,_that.comparisonPublic);case _:
   return orElse();
 
 }
@@ -190,10 +191,10 @@ return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.messa
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String filter,  String activeName,  bool nameSearchActive,  String message,  List<Character>? matches,  int surfaceRevision,  bool publicResults,  bool loading,  String? summary,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond,  int? firstChoice,  int? secondChoice,  bool comparisonPublic)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String filter,  String activeName,  bool nameSearchActive,  bool comparisonMode,  String message,  List<Character>? matches,  int surfaceRevision,  bool publicResults,  bool loading,  String? summary,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond,  int? firstChoice,  int? secondChoice,  bool comparisonPublic)  $default,) {final _that = this;
 switch (_that) {
 case _CopilotState():
-return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.message,_that.matches,_that.surfaceRevision,_that.publicResults,_that.loading,_that.summary,_that.comparisonFirst,_that.comparisonSecond,_that.firstChoice,_that.secondChoice,_that.comparisonPublic);case _:
+return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.comparisonMode,_that.message,_that.matches,_that.surfaceRevision,_that.publicResults,_that.loading,_that.summary,_that.comparisonFirst,_that.comparisonSecond,_that.firstChoice,_that.secondChoice,_that.comparisonPublic);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -210,10 +211,10 @@ return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.messa
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String filter,  String activeName,  bool nameSearchActive,  String message,  List<Character>? matches,  int surfaceRevision,  bool publicResults,  bool loading,  String? summary,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond,  int? firstChoice,  int? secondChoice,  bool comparisonPublic)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String filter,  String activeName,  bool nameSearchActive,  bool comparisonMode,  String message,  List<Character>? matches,  int surfaceRevision,  bool publicResults,  bool loading,  String? summary,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond,  int? firstChoice,  int? secondChoice,  bool comparisonPublic)?  $default,) {final _that = this;
 switch (_that) {
 case _CopilotState() when $default != null:
-return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.message,_that.matches,_that.surfaceRevision,_that.publicResults,_that.loading,_that.summary,_that.comparisonFirst,_that.comparisonSecond,_that.firstChoice,_that.secondChoice,_that.comparisonPublic);case _:
+return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.comparisonMode,_that.message,_that.matches,_that.surfaceRevision,_that.publicResults,_that.loading,_that.summary,_that.comparisonFirst,_that.comparisonSecond,_that.firstChoice,_that.secondChoice,_that.comparisonPublic);case _:
   return null;
 
 }
@@ -225,12 +226,13 @@ return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.messa
 
 
 class _CopilotState implements CopilotState {
-  const _CopilotState({this.filter = '', this.activeName = '', this.nameSearchActive = false, this.message = 'Escribe un nombre para buscar en tus expedientes.',  List<Character>? matches, this.surfaceRevision = 0, this.publicResults = false, this.loading = false, this.summary,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond, this.firstChoice, this.secondChoice, this.comparisonPublic = false}): _matches = matches,_comparisonFirst = comparisonFirst,_comparisonSecond = comparisonSecond;
+  const _CopilotState({this.filter = '', this.activeName = '', this.nameSearchActive = false, this.comparisonMode = false, this.message = 'Escribe un nombre para buscar en tus expedientes.',  List<Character>? matches, this.surfaceRevision = 0, this.publicResults = false, this.loading = false, this.summary,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond, this.firstChoice, this.secondChoice, this.comparisonPublic = false}): _matches = matches,_comparisonFirst = comparisonFirst,_comparisonSecond = comparisonSecond;
   
 
 @override@JsonKey() final  String filter;
 @override@JsonKey() final  String activeName;
 @override@JsonKey() final  bool nameSearchActive;
+@override@JsonKey() final  bool comparisonMode;
 @override@JsonKey() final  String message;
  final  List<Character>? _matches;
 @override List<Character>? get matches {
@@ -277,18 +279,18 @@ _$CopilotStateCopyWith<_CopilotState> get copyWith => __$CopilotStateCopyWithImp
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CopilotState&&(identical(other.filter, filter) || other.filter == filter)&&(identical(other.activeName, activeName) || other.activeName == activeName)&&(identical(other.nameSearchActive, nameSearchActive) || other.nameSearchActive == nameSearchActive)&&(identical(other.message, message) || other.message == message)&&const DeepCollectionEquality().equals(other.matches, _matches)&&(identical(other.surfaceRevision, surfaceRevision) || other.surfaceRevision == surfaceRevision)&&(identical(other.publicResults, publicResults) || other.publicResults == publicResults)&&(identical(other.loading, loading) || other.loading == loading)&&(identical(other.summary, summary) || other.summary == summary)&&const DeepCollectionEquality().equals(other.comparisonFirst, _comparisonFirst)&&const DeepCollectionEquality().equals(other.comparisonSecond, _comparisonSecond)&&(identical(other.firstChoice, firstChoice) || other.firstChoice == firstChoice)&&(identical(other.secondChoice, secondChoice) || other.secondChoice == secondChoice)&&(identical(other.comparisonPublic, comparisonPublic) || other.comparisonPublic == comparisonPublic));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CopilotState&&(identical(other.filter, filter) || other.filter == filter)&&(identical(other.activeName, activeName) || other.activeName == activeName)&&(identical(other.nameSearchActive, nameSearchActive) || other.nameSearchActive == nameSearchActive)&&(identical(other.comparisonMode, comparisonMode) || other.comparisonMode == comparisonMode)&&(identical(other.message, message) || other.message == message)&&const DeepCollectionEquality().equals(other.matches, _matches)&&(identical(other.surfaceRevision, surfaceRevision) || other.surfaceRevision == surfaceRevision)&&(identical(other.publicResults, publicResults) || other.publicResults == publicResults)&&(identical(other.loading, loading) || other.loading == loading)&&(identical(other.summary, summary) || other.summary == summary)&&const DeepCollectionEquality().equals(other.comparisonFirst, _comparisonFirst)&&const DeepCollectionEquality().equals(other.comparisonSecond, _comparisonSecond)&&(identical(other.firstChoice, firstChoice) || other.firstChoice == firstChoice)&&(identical(other.secondChoice, secondChoice) || other.secondChoice == secondChoice)&&(identical(other.comparisonPublic, comparisonPublic) || other.comparisonPublic == comparisonPublic));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,filter,activeName,nameSearchActive,message,const DeepCollectionEquality().hash(_matches),surfaceRevision,publicResults,loading,summary,const DeepCollectionEquality().hash(_comparisonFirst),const DeepCollectionEquality().hash(_comparisonSecond),firstChoice,secondChoice,comparisonPublic);
+    return Object.hash(runtimeType,filter,activeName,nameSearchActive,comparisonMode,message,const DeepCollectionEquality().hash(_matches),surfaceRevision,publicResults,loading,summary,const DeepCollectionEquality().hash(_comparisonFirst),const DeepCollectionEquality().hash(_comparisonSecond),firstChoice,secondChoice,comparisonPublic);
 }
 
 @override
 String toString() {
-    return 'CopilotState(filter: $filter, activeName: $activeName, nameSearchActive: $nameSearchActive, message: $message, matches: $matches, surfaceRevision: $surfaceRevision, publicResults: $publicResults, loading: $loading, summary: $summary, comparisonFirst: $comparisonFirst, comparisonSecond: $comparisonSecond, firstChoice: $firstChoice, secondChoice: $secondChoice, comparisonPublic: $comparisonPublic)';
+    return 'CopilotState(filter: $filter, activeName: $activeName, nameSearchActive: $nameSearchActive, comparisonMode: $comparisonMode, message: $message, matches: $matches, surfaceRevision: $surfaceRevision, publicResults: $publicResults, loading: $loading, summary: $summary, comparisonFirst: $comparisonFirst, comparisonSecond: $comparisonSecond, firstChoice: $firstChoice, secondChoice: $secondChoice, comparisonPublic: $comparisonPublic)';
 }
 
 
@@ -299,7 +301,7 @@ abstract mixin class _$CopilotStateCopyWith<$Res> implements $CopilotStateCopyWi
   factory _$CopilotStateCopyWith(_CopilotState value, $Res Function(_CopilotState) _then) = __$CopilotStateCopyWithImpl;
 @override @useResult
 $Res call({
- String filter, String activeName, bool nameSearchActive, String message, List<Character>? matches, int surfaceRevision, bool publicResults, bool loading, String? summary, List<Character>? comparisonFirst, List<Character>? comparisonSecond, int? firstChoice, int? secondChoice, bool comparisonPublic
+ String filter, String activeName, bool nameSearchActive, bool comparisonMode, String message, List<Character>? matches, int surfaceRevision, bool publicResults, bool loading, String? summary, List<Character>? comparisonFirst, List<Character>? comparisonSecond, int? firstChoice, int? secondChoice, bool comparisonPublic
 });
 
 
@@ -316,11 +318,12 @@ class __$CopilotStateCopyWithImpl<$Res>
 
 /// Create a copy of CopilotState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? filter = null,Object? activeName = null,Object? nameSearchActive = null,Object? message = null,Object? matches = freezed,Object? surfaceRevision = null,Object? publicResults = null,Object? loading = null,Object? summary = freezed,Object? comparisonFirst = freezed,Object? comparisonSecond = freezed,Object? firstChoice = freezed,Object? secondChoice = freezed,Object? comparisonPublic = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? filter = null,Object? activeName = null,Object? nameSearchActive = null,Object? comparisonMode = null,Object? message = null,Object? matches = freezed,Object? surfaceRevision = null,Object? publicResults = null,Object? loading = null,Object? summary = freezed,Object? comparisonFirst = freezed,Object? comparisonSecond = freezed,Object? firstChoice = freezed,Object? secondChoice = freezed,Object? comparisonPublic = null,}) {
   return _then(_CopilotState(
 filter: null == filter ? _self.filter : filter // ignore: cast_nullable_to_non_nullable
 as String,activeName: null == activeName ? _self.activeName : activeName // ignore: cast_nullable_to_non_nullable
 as String,nameSearchActive: null == nameSearchActive ? _self.nameSearchActive : nameSearchActive // ignore: cast_nullable_to_non_nullable
+as bool,comparisonMode: null == comparisonMode ? _self.comparisonMode : comparisonMode // ignore: cast_nullable_to_non_nullable
 as bool,message: null == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
 as String,matches: freezed == matches ? _self._matches : matches // ignore: cast_nullable_to_non_nullable
 as List<Character>?,surfaceRevision: null == surfaceRevision ? _self.surfaceRevision : surfaceRevision // ignore: cast_nullable_to_non_nullable

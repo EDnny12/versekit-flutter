@@ -101,6 +101,23 @@ class ModelLedCloud extends FakeCloud implements PublicModelRepository {
   }
 }
 
+class SinglePublicCloud extends FakeCloud implements PublicModelRepository {
+  @override
+  Future<PublicModelResult?> queryPublic(
+    PublicModelQuery query,
+    Future<List<Character>?> Function(String, List<String>) read,
+    bool Function() allowed,
+  ) async {
+    final characters = await read('search', query.names);
+    return characters == null
+        ? null
+        : PublicModelResult(
+            characters,
+            const CompositionPlan(layout: 'list', reverse: false),
+          );
+  }
+}
+
 class FailingModelCloud extends FakeCloud implements PublicModelRepository {
   FailingModelCloud(this.status);
   final StatusCode status;
@@ -980,6 +997,78 @@ void main() {
       isNull,
     );
   });
+  test(
+    'projected single search respects status and edited name in fallback',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => PreferenceLocal(),
+          ),
+          cloudConfiguredProvider.overrideWithValue(false),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      const query = 'En el catálogo público muestra a Rick Sanchez';
+      await controller.submit('Morty', [rick, morty]);
+      await controller.submit(query, [rick, morty]);
+      expect(
+        container.read(copilotControllerProvider(1)).activeName,
+        'Rick Sanchez',
+      );
+      expect(container.read(copilotControllerProvider(1)).matches, [rick]);
+      controller.setFilter('dead');
+      await controller.submit(query, [rick, morty]);
+      expect(container.read(copilotControllerProvider(1)).matches, isEmpty);
+      controller.setActiveName('Morty');
+      controller.setFilter('alive');
+      await controller.submit(query, [rick, morty]);
+      expect(container.read(copilotControllerProvider(1)).matches, [morty]);
+    },
+  );
+
+  test(
+    'projected cloud search applies status after unfiltered verification',
+    () async {
+      final cloud = SinglePublicCloud();
+      final catalog = CountingCatalog();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => PreferenceLocal(),
+          ),
+          cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
+          catalogRepositoryProvider.overrideWith((ref) => catalog),
+          knownOfflineProvider.overrideWithValue(() async => false),
+          publicConnectivityProvider.overrideWithValue(() async => true),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      const query = 'En el catálogo público muestra a Rick Sanchez';
+      await controller.submit(query, [rick]);
+      controller.setFilter('dead');
+      await controller.submit(query, [rick]);
+      expect(container.read(copilotControllerProvider(1)).matches, isEmpty);
+      expect(
+        container.read(copilotControllerProvider(1)).publicResults,
+        isTrue,
+      );
+      expect(catalog.statuses, ['', '']);
+    },
+  );
+
   test('explicit Todos overrides parsed status on the same query', () async {
     final catalog = CountingCatalog();
     final container = ProviderContainer(

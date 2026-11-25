@@ -16,6 +16,9 @@ import 'package:versekit/features/research/presentation/providers/research_provi
 import 'package:versekit/features/research/presentation/providers/copilot_provider.dart';
 
 import 'research_controller_test.dart' as fakes;
+import 'intelligence_routing_test.dart' as routing;
+
+import 'package:versekit/features/research/presentation/providers/composition_providers.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:versekit/features/research/presentation/screens/login_screen.dart';
@@ -1079,6 +1082,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No se pudo guardar la búsqueda.'), findsNothing);
   });
+
+  testWidgets(
+    'projected searches replace stale controls and comparisons hide them',
+    (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => routing.PreferenceLocal(),
+          ),
+          cloudConfiguredProvider.overrideWithValue(false),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: CopilotScreen(
+                profileId: 1,
+                characters: const [routing.rick, routing.morty],
+                onOpen: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      await controller.submit('Morty', [routing.rick, routing.morty]);
+      await tester.pumpAndSettle();
+      await controller.submit('En el catálogo público muestra a Rick Sanchez', [
+        routing.rick,
+        routing.morty,
+      ]);
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(TextFormField, 'Rick Sanchez'),
+        findsOneWidget,
+      );
+      expect(find.text('Estado'), findsOneWidget);
+      await controller.submit(
+        'En el catálogo público compara Rick Sanchez y Morty Smith',
+        [routing.rick, routing.morty],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nombre activo'), findsNothing);
+      expect(find.text('Estado'), findsNothing);
+      expect(container.read(copilotControllerProvider(1)).matches, [
+        routing.rick,
+        routing.morty,
+      ]);
+    },
+  );
 
   testWidgets('local A2UI results open only a displayed character', (
     tester,

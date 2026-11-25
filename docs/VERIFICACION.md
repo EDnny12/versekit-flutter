@@ -30,9 +30,11 @@ Los criterios corresponden al [PRD](VerseKit/PRD_VerseKit_v3.md). La evidencia s
 | D22 · Regresiones del código de entrega | `./scripts/check.sh --base 379a4b4 all` y `flutter test --no-pub --coverage --reporter expanded` pasaron 89 pruebas. La suite cubre credenciales antes de HTTP, ambigüedad antes de Gemini, errores sintéticos 403, 429 y timeout, cancelación al pasar a segundo plano y migración SQLite v1→v2 con datos. Verifica también identidad enmascarada, estados de conexión, filtro de archivo, cambio de filtro de Copilot y variante Android Expressive. LCOV registra 1 900 de 2 419 líneas Dart instrumentadas (78,54 %) fuera de archivos generados. |
 | D23 · Recorrido del APK D21 | Instalado en Android 16/API 36. Inicio mostró el perfil enmascarado y la conexión confirmada. Copilot mostró que Gemini carecía de configuración, rechazó credenciales sintéticas y mantuvo el filtro seleccionado al reenviar la consulta. La comparación ambigua pidió selección. En modo avión, Inicio indicó desconexión, el archivo filtró el Rick conservado por estado y «Cambiar» volvió al acceso local. Se restableció la conexión al terminar. |
 | D24 · iOS del código actualizado | `flutter build ios --no-codesign` pasó. El `Info.plist` empaquetado confirmó `CFBundleDisplayName=VerseKit`. Pasó `flutter test integration_test/adaptive_smoke_test.dart -d <simulador>` en iPhone 17 con iOS 27.2 sobre el mismo código. |
-| D25 · APK release de entrega | `build/VerseKit.apk`, 66 574 288 bytes, SHA-256 `851ccdcf4e46efa23698cb4a6969233330fbfd022e2574603a2422e6210c8da2`. `flutter build apk --release` pasó sin configuración de Firebase. Se verificaron firma APK v2 con la huella de D12 y coroutines core y Android 1.11.0. |
+| D25 · APK de recuperación de Copilot | 66 574 288 bytes, SHA-256 `851ccdcf4e46efa23698cb4a6969233330fbfd022e2574603a2422e6210c8da2`. `flutter build apk --release` pasó sin configuración de Firebase. Se verificaron firma APK v2 con la huella de D12 y coroutines core y Android 1.11.0. |
 | D26 · Copilot del APK D25 | En Android 16/API 36, Copilot rechazó una consulta con un PIN sintético. Una búsqueda pública sin coincidencias ofreció cambiar el nombre o el estado. Se forzó el cierre en modo avión con Wi‑Fi apagado, se reabrió VerseKit y se compararon las fichas de Rick y Morty de SQLite. |
 | D27 · Regresiones de los proveedores y de Copilot | `./scripts/check.sh --base c40a838 all` pasó formato, análisis y 97 pruebas. Los casos sintéticos cubren el formato de error de Genkit, respaldo nativo o por reglas, reescritura del nombre activo, catálogo sin coincidencias y preparación Android al cambiar de pestaña. `flutter build ios --no-codesign` y la integración en iPhone 17 simulado con iOS 27.2 pasaron en este corte. |
+| D28 · APK release y filtro de consultas proyectadas | `build/VerseKit.apk`, 66 574 288 bytes, SHA-256 `3a20f457bf40981cd679b1d61a13d7e15daac4bbb88fb665d9da53afcab05061`. Pasaron `flutter build apk --release` y `./scripts/check.sh --base 7049248 all` con 100 pruebas. Las pruebas verifican que el nombre y el estado seleccionados se apliquen a las consultas de lenguaje natural de un personaje y que una comparación oculte los controles propios de búsqueda. |
+| D29 · Validación de D28 en Android e iOS | En Android 16/API 36 se instaló D28 y se compararon dos expedientes persistidos en modo avión tras forzar el cierre. La comparación no mostró el selector de estado de búsqueda. Se verificaron firma APK v2 y coroutines 1.11.0. Pasaron `flutter build ios --no-codesign` y la integración adaptativa en el simulador iPhone 17 con iOS 27.2. |
 
 ## Evaluación de Copilot
 
@@ -56,7 +58,7 @@ La columna de evidencia distingue pruebas automatizadas, compilaciones anteriore
 
 | ID | Estado | Evidencia o condición pendiente |
 | --- | --- | --- |
-| AC01 | PASS | D25 y D26. El APK de entrega se instaló y abrió sin proyecto Firebase ni credenciales. |
+| AC01 | PASS | D28 y D29. El APK de entrega se instaló y abrió sin proyecto Firebase ni credenciales. |
 | AC02 | PASS | Pruebas de normalización, código correcto e inválido en el widget, y equivalencia de prefijos con SQLite. |
 | AC03 | PASS | D1 recuperó la sesión tras detener el proceso. Pruebas de logout y restauración con repositorio local. |
 | AC04 | PASS | D1 abrió una ficha de la API y D3 verificó el resultado vacío en una compilación anterior. |
@@ -70,12 +72,12 @@ La columna de evidencia distingue pruebas automatizadas, compilaciones anteriore
 | AC12 | PASS | D15 inyectó un retrato roto. Se verificaron la imagen alternativa, los datos conservados y la confirmación de retirada. D1 recuperó la copia textual en modo avión. |
 | AC13 | PASS | D14 comprobó las interacciones principales y el regreso en Android con texto al 135 %. La ficha indica sus estados con texto. D5 verificó navegación iOS. |
 | AC14 | PASS | Prueba de pantalla de inicio con sesión restaurada y navegación. D7 y D9 compararon la preparación de expedición con los datos conservados. |
-| AC15 | PASS | D9 abrió una ficha A2UI de la búsqueda pública y la guardó. D22 y D23 verificaron nombre con estado, filtro aplicado y edición del filtro. |
+| AC15 | PASS | D9 abrió una ficha A2UI de la búsqueda pública y la guardó. D22, D23 y D28 verificaron nombre, estado aplicado y edición del filtro también en consultas proyectadas. |
 | AC16 | PASS | D7 y D9 usan el archivo activo en modo avión. La prueba del intérprete valida consultas fuera de su gramática y la prueba de comparación offline usa exclusivamente expedientes. |
 | AC17 | PASS | D7 y D9 comprueban listado y resumen de preparación con el SDK A2UI y apertura de ficha mediante una acción. |
 | AC18 | PASS | D26 verificó una comparación de dos fichas SQLite en modo avión. Las pruebas cubren selección explícita, rechazo de IDs ajenos y relectura de la copia actual. |
 | AC19 | NOT RUN | Un proveedor sintético cubre una consulta pública fuera de la gramática de reglas y una lectura de catálogo solicitada por el modelo. La inferencia en vivo requiere un proyecto Firebase autorizado conectado a VerseKit. |
-| AC20 | PASS | El repositorio local contiene el código, README y plan. D25 y D26 identifican el APK entregado, su firma y su instalación. |
+| AC20 | PASS | El repositorio local contiene el código, README y plan. D28 y D29 identifican el APK entregado, su firma y su instalación. |
 | AC21 | NOT RUN | Pendiente configurar Firebase, registrar la firma del APK y ejecutar sideload en un Android elegible para App Check. |
 | AC22 | NOT RUN | D23 verifica arranque sin configuración y estado offline. D22 cubre retorno local con 403, 429 y timeout sintéticos. Queda la verificación contra el servicio real. |
 | AC23 | NOT RUN | Pruebas de esquema estricto, IDs manipulados, revocación durante ejecución y descarte de superficies tardías. Pendiente cubrir la generación real y sus variantes. |
