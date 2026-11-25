@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:versekit/features/research/domain/use_cases/research_use_cases.dart';
 import 'package:versekit/features/research/presentation/screens/detail_screen.dart';
 import 'package:versekit/features/research/presentation/screens/archive_screen.dart';
+import 'package:versekit/features/research/presentation/screens/home_screen.dart';
+import 'package:versekit/features/research/presentation/screens/profile_screen.dart';
+import 'package:versekit/features/research/presentation/widgets/character_portrait.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:versekit/core/errors/failure.dart';
 import 'package:versekit/features/research/domain/entities/research_models.dart';
@@ -25,6 +28,7 @@ import 'package:versekit/features/research/presentation/screens/login_screen.dar
 import 'package:versekit/features/research/presentation/screens/research_screen.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:versekit/features/research/presentation/screens/copilot_screen.dart';
+import 'package:versekit/features/research/presentation/widgets/research_content.dart';
 import 'package:versekit/features/research/domain/entities/character.dart';
 
 class SavedLocal extends fakes.FakeLocal {
@@ -33,6 +37,19 @@ class SavedLocal extends fakes.FakeLocal {
       const Right([
         Dossier(character: fakes.character, savedAt: '2026-01-01T00:00:00Z'),
       ]);
+}
+
+class ManySavedLocal extends fakes.FakeLocal {
+  @override
+  Future<Either<Failure, List<Dossier>>> dossiers(int profile) async => Right(
+    List.generate(
+      20,
+      (i) => Dossier(
+        character: fakes.character.copyWith(id: i + 1, name: 'Person $i'),
+        savedAt: '2026-01-01T00:00:00Z',
+      ),
+    ),
+  );
 }
 
 class DelayedDetailCatalog extends fakes.FakeCatalog {
@@ -339,6 +356,127 @@ void main() {
     );
   });
 
+  testWidgets('atlas opens a saved node and keeps the map after return', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Rick'), findsOneWidget);
+    expect(find.byTooltip('Centrar atlas'), findsOneWidget);
+    await tester.tap(find.text('Rick'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ficha de investigación'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Rick'), findsOneWidget);
+  });
+
+  testWidgets('atlas bounds nodes and exposes all saved records', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => ManySavedLocal()),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Person 0'), findsOneWidget);
+    expect(find.text('Person 16'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Ver todos en Archivo (20)'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('atlas-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text('Ver todos en Archivo (20)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('20 fichas guardadas'), findsOneWidget);
+  });
+
+  testWidgets('header search focuses and retains the query across tabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          catalogRepositoryProvider.overrideWith(
+            (ref) => OneCharacterCatalog(),
+          ),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Buscar personajes'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+      isTrue,
+    );
+    await tester.enterText(find.byType(TextField), 'Rick');
+    await tester.tap(find.text('Atlas').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Explorar').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Rick',
+    );
+    expect(find.byTooltip('Limpiar búsqueda'), findsOneWidget);
+  });
+
+  testWidgets('filter sheet remains scrollable with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 420);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var selected = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: StatusFilter(value: '', onChanged: (value) => selected = value),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Desconocido'),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Desconocido'));
+    await tester.pumpAndSettle();
+    expect(selected, 'unknown');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('iOS standard shell exposes glass tabs', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -361,6 +499,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(GlassScaffold), findsOneWidget);
     expect(find.byType(GlassTabBar), findsOneWidget);
+    final labels = tester
+        .widgetList<RichText>(
+          find.descendant(
+            of: find.byType(GlassTabBar),
+            matching: find.byType(RichText),
+          ),
+        )
+        .where((text) => text.text.toPlainText().isNotEmpty)
+        .toList();
+    expect(labels, isNotEmpty);
+    for (final label in labels) {
+      expect(
+        label.text.style?.decoration?.contains(TextDecoration.underline) ??
+            false,
+        isFalse,
+      );
+    }
+    await tester.tap(find.byTooltip('Perfil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cómo responde Copilot'), findsOneWidget);
+    await tester.tap(find.text('Cómo responde Copilot'));
+    await tester.pumpAndSettle();
+    expect(find.text('En este dispositivo'), findsOneWidget);
+
     expect(find.byType(NavigationBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -397,7 +559,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      tester.getTopLeft(find.text('VerseKit')).dy,
+      tester.getTopLeft(find.byTooltip('Perfil')).dy,
       greaterThanOrEqualTo(59),
     );
     expect(find.byType(GlassTabBar), findsOneWidget);
@@ -490,13 +652,13 @@ void main() {
     await tester.pumpAndSettle();
     final rail = find.byType(NavigationRail);
     await tester.scrollUntilVisible(
-      find.text('Expedientes'),
+      find.text('Archivo'),
       150,
       scrollable: find.descendant(of: rail, matching: find.byType(Scrollable)),
     );
-    await tester.tap(find.text('Expedientes'));
+    await tester.tap(find.text('Archivo'));
     await tester.pumpAndSettle();
-    expect(find.text('Tus expedientes'), findsOneWidget);
+    expect(find.text('Archivo').last, findsOneWidget);
     await tester.scrollUntilVisible(
       find.byType(TextField),
       150,
@@ -518,12 +680,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('missing'), findsOneWidget);
     expect(find.text('Sin coincidencias'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Perfil'),
-      150,
-      scrollable: find.descendant(of: rail, matching: find.byType(Scrollable)),
-    );
-    await tester.tap(find.text('Perfil'));
+    await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
     expect(find.text('Tu espacio'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -544,9 +701,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continuar investigación'));
+    await tester.scrollUntilVisible(
+      find.text('Continuar última ficha'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('atlas-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text('Continuar última ficha'));
     await tester.pump();
-    await tester.tap(find.text('Perfil').last);
+    await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cambiar de investigador'));
     await tester.pump();
@@ -577,8 +744,8 @@ void main() {
     await tester.tap(find.text('Explorar').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'pending');
-    await tester.tap(find.text('Perfil').last);
-    await tester.pump();
+    await tester.tap(find.byTooltip('Perfil'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cambiar de investigador'));
     await tester.pump();
     local.pendingLogout!.complete(const Left(Failure(FailureCode.storage)));
@@ -695,8 +862,8 @@ void main() {
             find.text('Expediente guardado en este dispositivo.'),
             findsOneWidget,
           );
-          await tester.tap(find.text('Perfil').last);
-          await tester.pump();
+          await tester.tap(find.byTooltip('Perfil'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Cambiar de investigador'));
           for (var frame = 0; frame < 20; frame++) {
             await tester.pump();
@@ -741,7 +908,7 @@ void main() {
     await tester.pump();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Perfil').last);
+    await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cambiar de investigador'));
     await tester.pump();
@@ -863,6 +1030,41 @@ void main() {
     expect(animation.duration, Duration.zero);
   });
 
+  testWidgets(
+    'one saved dossier uses singular labels across home archive and profile',
+    (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+      );
+      addTearDown(container.dispose);
+      Future<void> show(Widget child) async {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(home: Scaffold(body: child)),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await show(
+        HomeScreen(onContinue: () {}, onNavigate: (_) {}, onOpen: (_) {}),
+      );
+      expect(find.textContaining('1 expediente ·'), findsOneWidget);
+      await show(ArchiveScreen(onOpen: (_) {}, onExplore: () {}));
+      expect(
+        find.textContaining('1 ficha guardada en este dispositivo'),
+        findsOneWidget,
+      );
+      await show(ProfileScreen(onSignOut: () {}));
+      expect(find.text('1 expediente local'), findsOneWidget);
+    },
+  );
+
   testWidgets('broken portrait retains offline detail and saved action', (
     tester,
   ) async {
@@ -871,6 +1073,7 @@ void main() {
         overrides: [
           localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
           catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => true),
         ],
         child: MaterialApp(
           home: DetailScreen(
@@ -885,11 +1088,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.person_outline), findsOneWidget);
     expect(find.text(fakes.character.name), findsOneWidget);
+    expect(find.text('Con vida · Humano'), findsOneWidget);
+    expect(find.text('Origen: Earth'), findsOneWidget);
+    final portrait = tester.widget<CharacterPortrait>(
+      find.byType(CharacterPortrait),
+    );
+    expect(portrait.width, portrait.height);
+    await tester.ensureVisible(find.text('Ver ficha completa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver ficha completa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ocultar ficha completa'), findsOneWidget);
+    expect(find.text('Con vida · Humano'), findsOneWidget);
+    expect(find.text('Origen: Earth'), findsOneWidget);
     expect(
       find.textContaining('Datos disponibles sin conexión'),
       findsOneWidget,
     );
     expect(find.text('Quitar expediente'), findsOneWidget);
+    await tester.ensureVisible(find.text('Quitar expediente'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar expediente'));
     await tester.pumpAndSettle();
     expect(find.text('¿Quitar expediente?'), findsOneWidget);
@@ -1082,6 +1300,115 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No se pudo guardar la búsqueda.'), findsNothing);
   });
+
+  testWidgets(
+    'detail follow-up uses a validated name and returns without changing search',
+    (tester) async {
+      final catalog = fakes.FakeCatalog();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          catalogRepositoryProvider.overrideWith((ref) => catalog),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: DetailScreen(character: fakes.character, profileId: 1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final before = container.read(researchControllerProvider).value!.query;
+      await tester.tap(find.text('Explorar personajes llamados Rick'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(catalog.pending.containsKey('Rick'), isTrue);
+      catalog.pending['Rick']!.complete(
+        const Right(CatalogPage(characters: [fakes.character], hasNext: false)),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('compartir nombre no implica parentesco'),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(container.read(researchControllerProvider).value!.query, before);
+      expect(find.text('Quitar expediente'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Atlas shortcut shows deterministic offline readiness', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => routing.PreferenceLocal(),
+          ),
+          cloudConfiguredProvider.overrideWithValue(false),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: CopilotScreen(
+              profileId: 1,
+              characters: const [fakes.character],
+              contextLabel: 'Atlas',
+              onOpen: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver qué tengo sin conexión'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 expediente disponible'), findsOneWidget);
+  });
+
+  testWidgets(
+    'selected Copilot context reveals local facts and can be removed',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith(
+              (ref) async => routing.PreferenceLocal(),
+            ),
+            cloudConfiguredProvider.overrideWithValue(false),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: CopilotScreen(
+                profileId: 1,
+                characters: const [],
+                contextLabel: 'Rick',
+                subject: fakes.character,
+                onOpen: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Contexto: Rick'), findsOneWidget);
+      await tester.tap(find.text('Consultar datos'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Fuente: ficha del catálogo público'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Quitar contexto'));
+      await tester.pumpAndSettle();
+      expect(find.text('Contexto: Rick'), findsNothing);
+      expect(find.text('Consultar datos'), findsNothing);
+    },
+  );
 
   testWidgets(
     'projected searches replace stale controls and comparisons hide them',
@@ -1321,7 +1648,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Copilot').last);
+    await tester.tap(find.byTooltip('Abrir Copilot'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Rick');
     await tester.tap(find.text('Preguntar a Copilot'));
@@ -1355,11 +1682,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Tu próxima misión empieza aquí.'), findsOneWidget);
+      expect(find.text('Tu atlas está vacío'), findsOneWidget);
       await tester.tap(find.text('Explorar').last);
       await tester.pumpAndSettle();
       expect(find.text('Sin coincidencias'), findsOneWidget);
-      await tester.tap(find.text('Perfil').last);
+      await tester.tap(find.byTooltip('Perfil'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cambiar de investigador'));
       await tester.pumpAndSettle();

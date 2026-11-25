@@ -4,7 +4,7 @@
 
 Your multiverse toolkit.
 
-VerseKit permite buscar personajes en el catálogo público de Rick and Morty y conservar expedientes para consultarlos durante una expedición sin conexión. Cada investigador recupera su sesión, sus expedientes y el contexto de trabajo de su perfil local.
+VerseKit es un atlas personal de personajes del catálogo público de Rick and Morty. Cada investigador puede explorar, guardar fichas en su constelación y retomar su trabajo sin conexión.
 
 ## Ejecutar en Android
 
@@ -18,14 +18,14 @@ El acceso es una demostración local. Introduce un celular con código de país,
 
 El APK se distribuye aparte del código Git. Al recompilar, Flutter escribe `build/app/outputs/flutter-apk/app-release.apk`. Consulta la [verificación del artefacto](docs/VERIFICACION.md) para los hashes y el certificado de esta compilación.
 
-## Exploración y expedientes
+## Atlas, Explorar y Archivo
 
-1. En **Explorar**, busca `Rick`, filtra por estado si lo necesitas y abre una ficha.
-2. Selecciona **Guardar expediente** para conservar una copia de los datos de la ficha. **Expedientes** muestra el archivo del perfil activo.
-3. Activa el modo avión y cierra por completo VerseKit. Al reabrir podrás buscar la ficha en **Expedientes**, leer sus datos guardados o quitarla de tu archivo.
-4. En **Perfil**, cambia de investigador. Cada perfil conserva su propia biblioteca y última investigación.
+1. En **Explorar**, busca `Rick`, aplica un filtro si lo necesitas y abre una ficha. El regreso conserva tu lugar.
+2. Guarda el expediente y vuelve a **Atlas**. Toca su retrato para abrir la ficha o usa los controles para acercar, alejar y centrar el mapa. Las líneas señalan los personajes que pertenecen a tu colección.
+3. En **Archivo**, busca, ordena o filtra todos los guardados. Puedes consultar y quitar expedientes en modo avión después de cerrar y reabrir VerseKit.
+4. Abre **Copilot** desde la cabecera o una ficha para investigar en ese contexto. Abre **Perfil** desde la cabecera para cambiar de investigador o ajustar cómo responde Copilot.
 
-La ficha indica qué datos se han guardado y si la imagen necesita conexión. La búsqueda global usa la API pública. El modo de expedición consulta SQLite y funciona con la conectividad disponible en el equipo.
+El catálogo público usa HTTPS. Atlas y Archivo comparten la colección SQLite por investigador, con su propia sesión y última investigación. `cached_network_image_ce` guarda en caché los retratos del catálogo. Al guardar un expediente, una copia del retrato puede quedar junto a la ficha para consultarla sin conexión tras reiniciar. Si un retrato queda pendiente, el expediente conserva sus datos.
 
 El explorador carga páginas al acercarse al final de la lista. Si falla una página adicional, muestra un reintento y conserva los resultados que ya se podían leer. En iOS, la navegación usa Liquid Glass con el diseño iOS 27 y un encabezado difuminado. La reducción de transparencia usa una superficie opaca. En Android, los controles compatibles aplican Material 3 Expressive.
 
@@ -64,7 +64,7 @@ Verse Copilot usa A2UI 1.0 para presentar resultados del catálogo y del archivo
 
 ## Verse Intelligence
 
-Los ajustes se guardan por investigador. Puedes elegir **Automático**, **Solo IA local**, **IA en la nube** o **Asistente por reglas**. El motor y la fuente aparecen con cada resultado. Seleccionar un modo y autorizar consultas de nube son acciones distintas. La app limita la nube a consultas públicas que puede reconstruir con datos del catálogo. La API pública puede seguir disponible cuando se desactiva la inferencia en nube.
+Los ajustes se guardan por investigador. En **Perfil**, abre **Cómo responde Copilot** y elige **Automático**, **En la nube** o **Sin IA**. **En este dispositivo** aparece cuando el equipo admite el proveedor local. El resultado muestra el motor y la fuente efectivos. El permiso para enviar consultas públicas compatibles a Gemini se administra por separado. El catálogo público sigue disponible cuando hay conexión.
 
 | Motor | Requisitos y operación |
 | --- | --- |
@@ -92,6 +92,7 @@ Para comprobar la interpretación en nube, usa una solicitud pública como **«E
 ## Verificación y decisiones
 
 - [Plan de trabajo y bitácora](PLAN_DE_TRABAJO.md)
+- [Diseño y criterios del atlas](docs/specs/hybrid-multiverse-atlas.md)
 - [Decisiones de producto e integración](docs/INVESTIGACION_Y_DECISIONES.md)
 - [Matriz de verificación](docs/VERIFICACION.md)
 - [Flujo de ingeniería](docs/engineering/workflow.md)

@@ -71,7 +71,7 @@ void main() {
               .single
               .values
               .single,
-          2,
+          3,
         );
         expect(
           (await source.db.rawQuery('PRAGMA foreign_keys'))

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
@@ -10,6 +11,82 @@ import 'package:versekit/features/research/data/repositories/research_repository
 import 'package:versekit/features/research/domain/use_cases/research_use_cases.dart';
 
 void main() {
+  test(
+    'v2 portraits migrate, reopen, isolate profiles and reject late writes',
+    () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('versekit-portrait-');
+      final filename = path.join(dir.path, 'test.db');
+      const c = Character(
+        id: 1,
+        name: 'Rick',
+        status: 'Alive',
+        species: 'Human',
+        type: '',
+        gender: 'Male',
+        origin: 'Earth',
+        location: 'Earth',
+        image: '',
+        episodes: [],
+      );
+      final dto = CharacterDto.fromEntity(c);
+      try {
+        final old = await databaseFactoryFfi.openDatabase(
+          filename,
+          options: OpenDatabaseOptions(
+            version: 2,
+            onCreate: (db, _) async {
+              await db.execute(
+                'CREATE TABLE profiles (id INTEGER PRIMARY KEY, phone TEXT NOT NULL UNIQUE, query TEXT NOT NULL DEFAULT "", status TEXT NOT NULL DEFAULT "", last_id INTEGER)',
+              );
+              await db.execute(
+                'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)',
+              );
+              await db.execute(
+                'CREATE TABLE intelligence_preferences (profile_id INTEGER PRIMARY KEY REFERENCES profiles(id), mode TEXT NOT NULL, cloud_consent INTEGER NOT NULL)',
+              );
+              await db.execute(
+                'CREATE TABLE dossiers (profile_id INTEGER NOT NULL REFERENCES profiles(id), character_id INTEGER NOT NULL, snapshot TEXT NOT NULL, saved_at TEXT NOT NULL, PRIMARY KEY(profile_id, character_id))',
+              );
+              await db.insert('profiles', {'id': 1, 'phone': 'one'});
+              await db.insert('profiles', {'id': 2, 'phone': 'two'});
+              await db.insert('dossiers', {
+                'profile_id': 1,
+                'character_id': 1,
+                'snapshot': dto.encode(),
+                'saved_at': '2026-01-01',
+              });
+            },
+          ),
+        );
+        await old.close();
+        var source = await LocalDataSource.openAt(filename, databaseFactoryFfi);
+        expect((await source.dossiers(1)).single.character.name, 'Rick');
+        expect((await source.portrait(1, 1))?.bytes, isNull);
+        final oldGeneration = (await source.portraitGeneration(1, 1))!;
+        await source.remove(1, 1);
+        await source.save(1, dto);
+        await source.save(2, dto);
+        final bytes = Uint8List.fromList([1, 2, 3]);
+        expect(
+          await source.attachPortrait(1, 1, oldGeneration, bytes),
+          isFalse,
+        );
+        final generation = (await source.portraitGeneration(1, 1))!;
+        expect(generation, greaterThan(oldGeneration));
+        expect(await source.attachPortrait(1, 1, generation, bytes), isTrue);
+        expect((await source.portrait(2, 1))?.bytes, isNull);
+        await source.db.close();
+        source = await LocalDataSource.openAt(filename, databaseFactoryFfi);
+        expect((await source.portrait(1, 1))?.bytes, bytes);
+        await source.remove(1, 1);
+        expect(await source.portrait(1, 1), isNull);
+        await source.db.close();
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    },
+  );
   test(
     'international and default Mexican identities keep separate dossiers',
     () async {

@@ -3,9 +3,15 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Bounded navigation chrome; the research content itself stays opaque.
 class IosHeader extends StatelessWidget {
-  const IosHeader({super.key, required this.title, this.leading});
+  const IosHeader({
+    super.key,
+    required this.title,
+    this.leading,
+    this.trailing,
+  });
   final String title;
   final Widget? leading;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +43,13 @@ class IosHeader extends StatelessWidget {
             leading: leading,
             toolbarHeight: toolbarHeight,
           ),
+          if (trailing != null)
+            Positioned(
+              right: 8,
+              bottom: 0,
+              height: toolbarHeight,
+              child: trailing!,
+            ),
         ],
       ),
     );

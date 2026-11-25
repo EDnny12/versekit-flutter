@@ -51,12 +51,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(GlassTabBar), findsOneWidget);
-    expect(find.text('VerseKit'), findsOneWidget);
+    expect(find.byTooltip('Perfil'), findsOneWidget);
     final media = MediaQuery.of(tester.element(find.byType(GlassScaffold)));
     expect(media.padding.top, greaterThanOrEqualTo(59));
     expect(media.padding.bottom, greaterThanOrEqualTo(34));
     expect(
-      tester.getTopLeft(find.text('VerseKit')).dy,
+      tester.getTopLeft(find.byTooltip('Perfil')).dy,
       greaterThanOrEqualTo(media.padding.top),
     );
     await tester.tapAt(

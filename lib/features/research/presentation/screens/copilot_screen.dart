@@ -1,16 +1,13 @@
-import '../../../../core/widgets/ios_header.dart';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/copilot_provider.dart';
-import '../providers/intelligence_settings_provider.dart';
 import '../providers/local_model_status_provider.dart';
-import '../providers/composition_providers.dart';
-import '../../domain/entities/intelligence_preferences.dart';
 
 import '../../domain/entities/character.dart';
 import '../widgets/local_result_surface.dart';
+import '../widgets/intelligence_settings.dart';
+import '../widgets/research_content.dart';
 
 class CopilotScreen extends ConsumerStatefulWidget {
   const CopilotScreen({
@@ -18,10 +15,14 @@ class CopilotScreen extends ConsumerStatefulWidget {
     required this.profileId,
     required this.characters,
     required this.onOpen,
+    this.contextLabel,
+    this.subject,
   });
   final int profileId;
   final List<Character> characters;
   final void Function(Character) onOpen;
+  final String? contextLabel;
+  final Character? subject;
   @override
   ConsumerState<CopilotScreen> createState() => _CopilotScreenState();
 }
@@ -29,6 +30,8 @@ class CopilotScreen extends ConsumerStatefulWidget {
 class _CopilotScreenState extends ConsumerState<CopilotScreen>
     with WidgetsBindingObserver {
   final input = TextEditingController();
+  bool contextRemoved = false;
+  bool showSubjectFacts = false;
   @override
   void initState() {
     super.initState();
@@ -113,10 +116,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
       }
     }
     return ListView(
-      padding: iosScrollPadding(
-        context,
-        const EdgeInsets.fromLTRB(20, 24, 20, 32),
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
       children: [
         Text(
           'VERSE COPILOT',
@@ -137,7 +137,76 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
         const Text(
           'Escribe un nombre para buscar en tus expedientes, «Busca a Rick» para consultar el catálogo o pregunta qué tienes sin conexión.',
         ),
-        _IntelligenceSettings(profileId: widget.profileId),
+        if (!contextRemoved && widget.contextLabel != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: InputChip(
+              label: Text('Contexto: ${widget.contextLabel}'),
+              deleteButtonTooltipMessage: 'Quitar contexto',
+              onDeleted: () {
+                ref
+                    .read(copilotControllerProvider(widget.profileId).notifier)
+                    .cancel();
+                ref.invalidate(copilotControllerProvider(widget.profileId));
+                setState(() {
+                  contextRemoved = true;
+                  showSubjectFacts = false;
+                });
+              },
+            ),
+          ),
+        if (!contextRemoved && widget.subject != null) ...[
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text(widget.subject!.name),
+                  subtitle: const Text(
+                    'Ficha seleccionada · contexto de esta vista',
+                  ),
+                ),
+                OverflowBar(
+                  children: [
+                    TextButton(
+                      onPressed: () =>
+                          setState(() => showSubjectFacts = !showSubjectFacts),
+                      child: Text(
+                        showSubjectFacts ? 'Ocultar datos' : 'Consultar datos',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => widget.onOpen(widget.subject!),
+                      child: const Text('Abrir ficha'),
+                    ),
+                  ],
+                ),
+                if (showSubjectFacts)
+                  ListTile(
+                    title: Text(
+                      '${displayStatus(widget.subject!.status)} · ${displaySpecies(widget.subject!.species)}',
+                    ),
+                    subtitle: Text(
+                      'Origen: ${widget.subject!.origin}\nUbicación: ${widget.subject!.location}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ficha del catálogo público',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        if (!contextRemoved &&
+            (widget.contextLabel == 'Atlas' ||
+                widget.contextLabel == 'Archivo'))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              avatar: const Icon(Icons.offline_pin_outlined),
+              label: const Text('Ver qué tengo sin conexión'),
+              onPressed: () => ref
+                  .read(copilotControllerProvider(widget.profileId).notifier)
+                  .submit('preparación', widget.characters),
+            ),
+          ),
+        IntelligenceSettings(profileId: widget.profileId),
         const SizedBox(height: 20),
         TextField(
           controller: input,
@@ -268,162 +337,6 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
             },
           ),
       ],
-    );
-  }
-}
-
-class _IntelligenceSettings extends ConsumerWidget {
-  const _IntelligenceSettings({required this.profileId});
-  final int profileId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(intelligenceSettingsProvider(profileId));
-    final connection = ref.watch(publicConnectionProvider);
-    final configured = ref.watch(cloudConfiguredProvider);
-    return ExpansionTile(
-      title: const Text('Ajustes de inteligencia'),
-      subtitle: const Text('El resultado indica el motor utilizado.'),
-      children: [
-        settings.when(
-          loading: () => const ListTile(title: Text('Cargando preferencias…')),
-          error: (_, _) => ListTile(
-            title: const Text(
-              'No se pudieron guardar o cargar las preferencias.',
-            ),
-            trailing: TextButton(
-              onPressed: () =>
-                  ref.invalidate(intelligenceSettingsProvider(profileId)),
-              child: const Text('Reintentar'),
-            ),
-          ),
-          data: (value) => Column(
-            children: [
-              DropdownButtonFormField<IntelligenceMode>(
-                initialValue: value.mode,
-                decoration: const InputDecoration(
-                  labelText: 'Modo de inteligencia',
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: IntelligenceMode.automatic,
-                    child: Text('Automático'),
-                  ),
-                  DropdownMenuItem(
-                    value: IntelligenceMode.local,
-                    child: Text('Solo IA local'),
-                  ),
-                  DropdownMenuItem(
-                    value: IntelligenceMode.cloud,
-                    child: Text('IA en la nube'),
-                  ),
-                  DropdownMenuItem(
-                    value: IntelligenceMode.rules,
-                    child: Text('Sin IA generativa'),
-                  ),
-                ],
-                onChanged: (mode) {
-                  if (mode != null) {
-                    ref
-                        .read(intelligenceSettingsProvider(profileId).notifier)
-                        .savePreferences(value.copyWith(mode: mode));
-                  }
-                },
-              ),
-              SwitchListTile(
-                title: const Text('Autorizar IA en la nube'),
-                subtitle: const Text(
-                  'Las solicitudes públicas aptas pueden enviarse a Gemini mediante Firebase AI Logic. Puedes revocar el permiso aquí.',
-                ),
-                value: value.cloudConsent,
-                onChanged: (allowed) => ref
-                    .read(intelligenceSettingsProvider(profileId).notifier)
-                    .savePreferences(value.copyWith(cloudConsent: allowed)),
-              ),
-              ListTile(
-                title: Text(
-                  !configured
-                      ? 'Gemini no configurado'
-                      : !value.cloudConsent ||
-                            value.mode == IntelligenceMode.local ||
-                            value.mode == IntelligenceMode.rules
-                      ? 'Gemini desactivado'
-                      : connection == ConnectivityState.offline
-                      ? 'Gemini sin conexión'
-                      : 'Gemini disponible para intentar',
-                ),
-                subtitle: Text(
-                  !configured
-                      ? 'La aplicación necesita configuración de Firebase para usar la nube.'
-                      : !value.cloudConsent ||
-                            value.mode == IntelligenceMode.local ||
-                            value.mode == IntelligenceMode.rules
-                      ? 'Revisa el modo y el permiso de nube.'
-                      : connection == ConnectivityState.offline
-                      ? 'Conéctate para intentar la nube; puedes usar reglas o IA local.'
-                      : 'La disponibilidad se confirmará al realizar una solicitud apta.',
-                ),
-              ),
-              const _LocalModelStatus(),
-              const ListTile(
-                title: Text('Asistente por reglas disponible'),
-                subtitle: Text(
-                  'Los proveedores de IA dependen de la configuración y del dispositivo.',
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _LocalModelStatus extends ConsumerWidget {
-  const _LocalModelStatus();
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(localModelStatusProvider);
-    return status.when(
-      loading: () =>
-          const ListTile(title: Text('Comprobando modelo en dispositivo…')),
-      error: (_, _) =>
-          const ListTile(title: Text('Modelo en dispositivo no disponible')),
-      data: (value) => ListTile(
-        title: Text(switch (value) {
-          'checking' => 'Comprobando modelo en dispositivo…',
-          'failed' => 'No se pudo preparar el modelo en dispositivo',
-          'available' => 'Modelo en dispositivo disponible',
-          'downloadable' => 'Modelo en dispositivo requiere preparación',
-          'downloading' => 'Modelo en dispositivo descargándose',
-          'ineligible' => 'Este dispositivo no admite Apple Intelligence',
-          'disabled' => 'Activa Apple Intelligence en Ajustes',
-          'not-ready' => 'El modelo de Apple Intelligence aún no está listo',
-          _ => 'Modelo en dispositivo no disponible',
-        }),
-        subtitle: switch (value) {
-          'downloadable' => const Text(
-            'La preparación puede usar red, espacio y tiempo.',
-          ),
-          'failed' => const Text(
-            'Comprueba la conexión y vuelve a intentarlo.',
-          ),
-          'disabled' => const Text(
-            'Revisa Apple Intelligence y Siri en Ajustes.',
-          ),
-          'not-ready' => const Text(
-            'Espera a que el sistema termine de preparar el modelo.',
-          ),
-          _ => null,
-        },
-        trailing: value == 'downloadable' || value == 'failed'
-            ? TextButton(
-                onPressed: () =>
-                    ref.read(localModelStatusProvider.notifier).prepare(),
-                child: Text(value == 'failed' ? 'Reintentar' : 'Preparar'),
-              )
-            : null,
-      ),
     );
   }
 }

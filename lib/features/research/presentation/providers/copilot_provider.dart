@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -8,6 +9,7 @@ import '../../domain/repositories/public_model_repository.dart';
 import '../../domain/entities/public_catalog_safety.dart';
 import 'composition_providers.dart';
 import 'intelligence_settings_provider.dart';
+import 'local_model_status_provider.dart';
 import '../../domain/use_cases/interpret_copilot.dart';
 import '../../domain/use_cases/research_use_cases.dart';
 import 'research_providers.dart';
@@ -44,6 +46,13 @@ abstract class CopilotState with _$CopilotState {
 
 @riverpod
 class CopilotController extends _$CopilotController {
+  bool get _localUnavailable {
+    final status = ref.read(localModelStatusProvider).value;
+    return status == 'ineligible' ||
+        (defaultTargetPlatform == TargetPlatform.android &&
+            status == 'unavailable');
+  }
+
   int _revision = 0;
   bool _generationActive = false;
   String? _lastQuery;
@@ -257,9 +266,10 @@ class CopilotController extends _$CopilotController {
             !obsolete && capturedRef.mounted && revision == _revision;
         if (!allowed()) return;
         final useLocal =
-            preferences.mode == IntelligenceMode.local ||
-            (preferences.mode == IntelligenceMode.automatic &&
-                request.intent == CopilotIntent.unsupported);
+            !_localUnavailable &&
+            (preferences.mode == IntelligenceMode.local ||
+                (preferences.mode == IntelligenceMode.automatic &&
+                    request.intent == CopilotIntent.unsupported));
         _generationActive = useLocal;
         final interpreted = !useLocal
             ? null
@@ -530,7 +540,8 @@ class CopilotController extends _$CopilotController {
     Future<void> fallback() async {
       if (!allowed()) return;
       final availablePreferences = preferences;
-      if (availablePreferences != null &&
+      if (!_localUnavailable &&
+          availablePreferences != null &&
           (availablePreferences.mode == IntelligenceMode.automatic ||
               availablePreferences.mode == IntelligenceMode.local)) {
         _generationActive = true;

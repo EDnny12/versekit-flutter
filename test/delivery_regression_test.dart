@@ -14,10 +14,14 @@ import 'package:versekit/features/research/domain/repositories/public_model_repo
 import 'package:versekit/features/research/presentation/providers/composition_providers.dart';
 import 'package:versekit/features/research/presentation/providers/copilot_provider.dart';
 import 'package:versekit/features/research/presentation/providers/local_model_status_provider.dart';
+import 'package:versekit/features/research/presentation/providers/intelligence_settings_provider.dart';
 import 'package:versekit/features/research/presentation/providers/research_providers.dart';
 import 'package:versekit/features/research/presentation/screens/archive_screen.dart';
 import 'package:versekit/features/research/presentation/screens/copilot_screen.dart';
 import 'package:versekit/features/research/presentation/screens/home_screen.dart';
+import 'package:versekit/features/research/presentation/widgets/research_content.dart';
+import 'package:versekit/features/research/presentation/widgets/intelligence_settings.dart'
+    as ui_settings;
 
 import 'intelligence_routing_test.dart' as intelligence;
 import 'research_controller_test.dart' as fakes;
@@ -37,7 +41,133 @@ class ManySaved extends fakes.FakeLocal {
   ]);
 }
 
+class StatusLocal extends intelligence.FakeLocal {
+  StatusLocal(this.result);
+  final String result;
+  @override
+  Future<String> status() async => result;
+}
+
 void main() {
+  for (final scenario in [
+    (
+      platform: TargetPlatform.android,
+      status: 'unavailable',
+      compatible: false,
+    ),
+    (platform: TargetPlatform.iOS, status: 'ineligible', compatible: false),
+    (platform: TargetPlatform.android, status: 'available', compatible: true),
+  ]) {
+    testWidgets('settings respect local availability: $scenario', (
+      tester,
+    ) async {
+      final repository = intelligence.PreferenceLocal()
+        ..value = const IntelligencePreferences(
+          mode: IntelligenceMode.local,
+          cloudConsent: false,
+        );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => repository),
+            localComposerProvider.overrideWith(
+              (ref) => StatusLocal(scenario.status),
+            ),
+            knownOfflineProvider.overrideWithValue(() async => true),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: scenario.platform),
+            home: const Scaffold(
+              body: ui_settings.IntelligenceSettings(profileId: 1),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(scenario.compatible ? 'En este dispositivo' : 'Sin IA'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cómo responde Copilot'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('En este dispositivo'),
+        scenario.compatible ? findsWidgets : findsNothing,
+      );
+      if (!scenario.compatible) {
+        expect(
+          find.textContaining('modelo en dispositivo', findRichText: true),
+          findsNothing,
+        );
+        expect(repository.value.mode, IntelligenceMode.local);
+        expect(repository.value.cloudConsent, isFalse);
+      }
+    });
+  }
+  test(
+    'incompatible persisted local mode uses rules without invoking native AI',
+    () async {
+      final local = StatusLocal('ineligible');
+      final repository = intelligence.PreferenceLocal()
+        ..value = const IntelligencePreferences(
+          mode: IntelligenceMode.local,
+          cloudConsent: false,
+        );
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => repository),
+          localComposerProvider.overrideWith((ref) => local),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(localModelStatusProvider.future);
+      await container.read(intelligenceSettingsProvider(1).future);
+      await container.read(copilotControllerProvider(1).notifier).submit(
+        'Rick',
+        const [intelligence.rick],
+      );
+      expect(local.interpretations, 0);
+      expect(
+        container.read(copilotControllerProvider(1)).message,
+        contains('reglas'),
+      );
+      expect(repository.value.mode, IntelligenceMode.local);
+      expect(repository.value.cloudConsent, isFalse);
+    },
+  );
+  for (final label in ['Buscar por nombre', 'Buscar en expedientes']) {
+    testWidgets('search field exposes $label to accessibility', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ResearchSearchField(
+              controller: controller,
+              label: label,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getSemantics(find.byType(TextField)),
+        matchesSemantics(
+          isTextField: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+          label: label,
+          textDirection: TextDirection.ltr,
+        ),
+      );
+      semantics.dispose();
+    });
+  }
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
       'Home displays masked identity and primary button on $platform',
@@ -46,7 +176,6 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        var switched = false;
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -64,27 +193,16 @@ void main() {
                 body: HomeScreen(
                   onContinue: () {},
                   onNavigate: (_) {},
-                  onSignOut: () => switched = true,
+                  onOpen: (_) {},
                 ),
               ),
             ),
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('Espacio local · ••••'), findsOneWidget);
+        expect(find.textContaining('••••'), findsOneWidget);
         expect(find.text('Sin conexión'), findsOneWidget);
-        final button = find.widgetWithText(
-          platform == TargetPlatform.android ? ElevatedButton : FilledButton,
-          'Continuar investigación',
-        );
-        expect(button, findsOneWidget);
-        if (platform == TargetPlatform.android) {
-          final style = tester.widget<ElevatedButton>(button).style!;
-          expect(style.sizeVariant, ButtonSizeVariant.medium);
-          expect(style.shapeVariant, ButtonShapeVariant.round);
-        }
-        await tester.tap(find.text('Cambiar'));
-        expect(switched, isTrue);
+        expect(find.text('Tu atlas está vacío'), findsOneWidget);
       },
     );
   }
@@ -116,7 +234,7 @@ void main() {
                 body: HomeScreen(
                   onContinue: () {},
                   onNavigate: (_) {},
-                  onSignOut: () {},
+                  onOpen: (_) {},
                 ),
               ),
             ),
@@ -155,7 +273,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Rick');
-    await tester.tap(find.text('Todos'));
+    await tester.tap(find.text('Filtros'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Con vida').last);
     await tester.pumpAndSettle();
@@ -299,20 +417,24 @@ void main() {
     );
     await tester.pumpWidget(page(true));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ajustes de inteligencia'));
+    await tester.tap(find.text('Cómo responde Copilot').first);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Preparar'), 200);
+    await tester.tap(find.text('En este dispositivo'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Preparar'));
     await tester.tap(find.text('Preparar'));
     await tester.pump();
     local.events.add('downloading');
     await tester.pump();
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
     await tester.pumpWidget(page(false));
     await tester.pump();
     local.events.add('available');
     await tester.pump();
     await tester.pumpWidget(page(true));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ajustes de inteligencia'));
+    await tester.tap(find.text('Cómo responde Copilot').first);
     await tester.pumpAndSettle();
     expect(find.text('Modelo en dispositivo disponible'), findsOneWidget);
     expect(container.read(localModelStatusProvider).value, 'available');

@@ -30,6 +30,7 @@ class ResearchApp extends ConsumerStatefulWidget {
 class _ResearchAppState extends ConsumerState<ResearchApp> {
   int tab = 0;
   Timer? debounce;
+  final searchFocus = FocusNode();
   final _notice = LocalNotice();
   PageRoute<void>? _detailRoute;
   int? _detailId;
@@ -106,6 +107,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
   @override
   void dispose() {
     debounce?.cancel();
+    searchFocus.dispose();
     _notice.clear();
     super.dispose();
   }
@@ -176,8 +178,11 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
         }
       }),
     );
-    Widget builder(BuildContext context) =>
-        DetailScreen(character: c, profileId: id);
+    Widget builder(BuildContext context) => DetailScreen(
+      character: c,
+      profileId: id,
+      onCopilot: () => _openCopilot(subject: c),
+    );
     final PageRoute<void> route =
         Theme.of(context).platform == TargetPlatform.iOS
         ? cupertino.CupertinoPageRoute<void>(builder: builder)
@@ -189,6 +194,28 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       _detailRoute = null;
       _detailId = null;
     }
+  }
+
+  void _openCopilot({Character? subject}) {
+    final label =
+        subject?.name ??
+        switch (tab) {
+          0 => 'Atlas',
+          1 => 'Explorar',
+          _ => 'Archivo',
+        };
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: const Text('Copilot')),
+          body: _CopilotTab(
+            onOpen: _open,
+            contextLabel: label,
+            subject: subject,
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _continue() async {
@@ -210,7 +237,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       if (_effectsAllowed(epoch, id) && c != null) await _open(c);
     } catch (_) {
       if (mounted && _effectsAllowed(epoch, id)) {
-        setState(() => tab = 3);
+        setState(() => tab = 2);
         _notice.show(
           context,
           'No se pudo recuperar la ficha. Tus expedientes locales siguen disponibles.',
@@ -272,39 +299,77 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     final pages = [
       HomeScreen(
         onContinue: _continue,
-        onSignOut: _signOut,
+        onOpen: _open,
         onNavigate: (i) => setState(() => tab = i),
       ),
       ExploreScreen(
         onOpen: _open,
+        focusNode: searchFocus,
         onQueryChanged: _queryChanged,
         onSearch: _search,
       ),
-      _CopilotTab(onOpen: _open),
       ArchiveScreen(onOpen: _open, onExplore: () => setState(() => tab = 1)),
-      ProfileScreen(onSignOut: _signOut),
     ];
     final destinations = const [
       NavigationDestination(
-        icon: Icon(Icons.space_dashboard_outlined),
-        selectedIcon: Icon(Icons.space_dashboard),
-        label: 'Inicio',
+        icon: Icon(Icons.hub_outlined),
+        selectedIcon: Icon(Icons.hub),
+        label: 'Atlas',
       ),
       NavigationDestination(
         icon: Icon(Icons.travel_explore),
         label: 'Explorar',
       ),
       NavigationDestination(
-        icon: Icon(Icons.auto_awesome_outlined),
-        label: 'Copilot',
-      ),
-      NavigationDestination(
         icon: Icon(Icons.bookmark_outline),
         selectedIcon: Icon(Icons.bookmark),
-        label: 'Expedientes',
+        label: 'Archivo',
       ),
-      NavigationDestination(icon: Icon(Icons.person_outline), label: 'Perfil'),
     ];
+    void openPanel(Widget panel, String title) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => Scaffold(
+            appBar: AppBar(title: Text(title)),
+            body: panel,
+          ),
+        ),
+      );
+    }
+
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Buscar personajes',
+          onPressed: () {
+            setState(() => tab = 1);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) searchFocus.requestFocus();
+            });
+          },
+          icon: const Icon(Icons.search),
+        ),
+        IconButton(
+          tooltip: 'Abrir Copilot',
+          onPressed: _openCopilot,
+          icon: const Icon(Icons.auto_awesome_outlined),
+        ),
+        IconButton(
+          tooltip: 'Perfil',
+          onPressed: () => openPanel(
+            ProfileScreen(
+              onSignOut: () {
+                Navigator.of(context).pop();
+                _signOut();
+              },
+            ),
+            'Perfil',
+          ),
+          icon: const Icon(Icons.person_outline),
+        ),
+      ],
+    );
     final ios = Theme.of(context).platform == TargetPlatform.iOS;
     final media = MediaQuery.of(context);
     final wide = media.size.width - media.padding.horizontal >= 800;
@@ -358,7 +423,15 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
                   )
                 else
                   const SizedBox.shrink(),
-                Expanded(child: pages[tab]),
+                Expanded(
+                  child: IndexedStack(
+                    index: tab,
+                    children: [
+                      for (var i = 0; i < pages.length; i++)
+                        TickerMode(enabled: i == tab, child: pages[i]),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -373,7 +446,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
         extendBody: true,
         edgeFade: false,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: const IosHeader(title: 'VerseKit'),
+        appBar: IosHeader(title: '', trailing: actions),
         bottomBar: reduced
             ? cupertino.CupertinoTabBar(
                 currentIndex: tab,
@@ -386,12 +459,16 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
                     )
                     .toList(),
               )
-            : GlassTabBar.bottom(
-                selectedIndex: tab,
-                onTabSelected: (i) => setState(() => tab = i),
-                tabs: destinations
-                    .map((d) => GlassTab(icon: d.icon, label: d.label))
-                    .toList(),
+            : DefaultTextStyle(
+                style: Theme.of(context).textTheme.labelMedium!
+                    .copyWith(decoration: TextDecoration.none),
+                child: GlassTabBar.bottom(
+                  selectedIndex: tab,
+                  onTabSelected: (i) => setState(() => tab = i),
+                  tabs: destinations
+                      .map((d) => GlassTab(icon: d.icon, label: d.label))
+                      .toList(),
+                ),
               ),
         body: Material(
           color: Theme.of(context).scaffoldBackgroundColor,
@@ -400,6 +477,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       );
     }
     return Scaffold(
+      appBar: AppBar(title: const Text('VerseKit'), actions: [actions]),
       body: body,
       bottomNavigationBar: wide
           ? null
@@ -413,7 +491,9 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
 }
 
 class _CopilotTab extends ConsumerWidget {
-  const _CopilotTab({required this.onOpen});
+  const _CopilotTab({required this.onOpen, this.contextLabel, this.subject});
+  final String? contextLabel;
+  final Character? subject;
   final void Function(Character) onOpen;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -425,11 +505,17 @@ class _CopilotTab extends ConsumerWidget {
     if (value.$1 == null) return const SizedBox.shrink();
     return CopilotScreen(
       profileId: value.$1!,
+      contextLabel: contextLabel,
+      subject: subject,
       key: ValueKey('copilot-${value.$1}'),
       characters: value.$2.map((d) => d.character).toList(),
       onOpen: (character) {
         final current = ref.read(researchControllerProvider).value;
         if (current?.profile?.id != value.$1 || current?.signingOut == true) {
+          return;
+        }
+        if (subject?.id == character.id) {
+          onOpen(subject!);
           return;
         }
         final result = ref.read(copilotControllerProvider(value.$1!));

@@ -35,9 +35,25 @@ Los criterios corresponden al [PRD](VerseKit/PRD_VerseKit_v3.md). La evidencia s
 | D27 · Regresiones de los proveedores y de Copilot | `./scripts/check.sh --base c40a838 all` pasó formato, análisis y 97 pruebas. Los casos sintéticos cubren el formato de error de Genkit, respaldo nativo o por reglas, reescritura del nombre activo, catálogo sin coincidencias y preparación Android al cambiar de pestaña. `flutter build ios --no-codesign` y la integración en iPhone 17 simulado con iOS 27.2 pasaron en este corte. |
 | D28 · APK de filtro de consultas proyectadas | 66 574 288 bytes, SHA-256 `3a20f457bf40981cd679b1d61a13d7e15daac4bbb88fb665d9da53afcab05061`. Pasaron `flutter build apk --release` y `./scripts/check.sh --base 7049248 all` con 100 pruebas. Las pruebas verifican que el nombre y el estado seleccionados se apliquen a las consultas de lenguaje natural de un personaje y que una comparación oculte los controles propios de búsqueda. |
 | D29 · Validación de D28 en Android e iOS | En Android 16/API 36 se instaló D28 y se compararon dos expedientes persistidos en modo avión tras forzar el cierre. La comparación no mostró el selector de estado de búsqueda. Se verificaron firma APK v2 y coroutines 1.11.0. Pasaron `flutter build ios --no-codesign` y la integración adaptativa en el simulador iPhone 17 con iOS 27.2. |
-| D30 · APK release de entrega | `build/VerseKit.apk`, 66 574 288 bytes, SHA-256 `a10ab1ba04c85a3d1f3bfd523a7a232ec8bef504923a1df288567bb77ed99901`. `flutter build apk --release` pasó. Se verificaron firma APK v2 de demostración y coroutines 1.11.0. `./scripts/check.sh --base c2f0e56 all` pasó con 105 pruebas. Las regresiones verifican que la intención nativa gobierne los controles, que una comparación de dos fichas rechace operaciones o resultados parciales del modelo y que una búsqueda local refleje cambios en el archivo. |
+| D30 · APK anterior al atlas | 66 574 288 bytes, SHA-256 `a10ab1ba04c85a3d1f3bfd523a7a232ec8bef504923a1df288567bb77ed99901`. `flutter build apk --release` pasó. Se verificaron firma APK v2 de demostración y coroutines 1.11.0. `./scripts/check.sh --base c2f0e56 all` pasó con 105 pruebas. Las regresiones verifican que la intención nativa gobierne los controles, que una comparación de dos fichas rechace operaciones o resultados parciales del modelo y que una búsqueda local refleje cambios en el archivo. |
 | D31 · Copilot en el APK D30 | En Android 16/API 36, una búsqueda local vacía en modo avión mostró el alcance, el motor por reglas y cómo cambiar nombre o estado. Tras otro reinicio, una comparación abrió dos expedientes persistidos y ocultó el selector de estado. La prueba restauró la conexión al terminar. |
 | D32 · iOS en el corte de entrega | Pasó `flutter build ios --release --no-codesign`. La integración con `flutter test integration_test/adaptive_smoke_test.dart -d <simulador>` pasó en un iPhone 17 simulado con iOS 27.2. |
+
+## Hybrid Multiverse Atlas
+
+La revisión previa a la evolución del atlas aprobó el commit `021b14d`. `./scripts/check.sh --base bd69a4c all` pasó con 115 pruebas. Se verificaron limpieza de filtros, respaldo de Copilot al fallar la lectura de preferencias y recuperación de consultas posteriores a un fallo del proveedor.
+
+En la iteración Android `707f9325940a4ff13ebc351e97c66c1a69cae945b22e6ce2881b84caa6a60e44`, se guardó a Summer Smith desde el catálogo real, se activó modo avión con Wi‑Fi apagado y se forzó el cierre de la app. El atlas recuperó el expediente y su retrato. También se abrió el panel de filtros del archivo en ese estado. Se restauró la conexión al terminar.
+
+| Prueba | Resultado |
+| --- | --- |
+| Release de Atlas | `build/VerseKit.apk`, 66 923 920 bytes, 1.0.0+1, Android mínimo API 26. SHA-256 `82df91b6526c1a460a99a2bbe111f68453152a28470718771004c474d60ff8f2`. Firma APK v2 de demostración con la huella de D12 e instalación en Android API 36. |
+| Formato, análisis y regresiones | `dart run build_runner build` y `./scripts/check.sh --base 021b14d all` pasaron. La suite ejecutó 131 pruebas, incluidas la continuidad de navegación, el estado de los filtros, la migración SQLite de retratos y una descarga tardía tras quitar y volver a guardar. |
+| Android en modo avión | El APK release recuperó el retrato y el expediente de Summer Smith tras forzar el cierre. Archivo permitió aplicar y quitar el filtro de estado. Desde Perfil se abrió el selector, que omitió «En este dispositivo» y la información de IA local en el emulador incompatible. |
+| iOS | `flutter build ios --release --no-codesign` y `flutter test integration_test/adaptive_smoke_test.dart -d <simulador>` pasaron en el código de entrega. En el iPhone 17 simulado con iOS 27.2 se abrió una ficha real, se guardó y se volvió al atlas con un expediente. Se comprobó la etiqueta accesible de búsqueda y se inspeccionó la barra Glass sin subrayados en la compilación debug de simulador. |
+| Arranque y memoria | Android API 36 con tres expedientes. Tres lecturas de `am start -W` tras forzar el cierre dieron 980, 1498 y 1150 ms. Mediana de 1150 ms. Una lectura de `dumpsys meminfo` registró 85 533 KiB de PSS y 198 560 KiB de RSS. Son datos del emulador en release. |
+
+La evaluación de fotogramas durante gestos, la prueba con personas usuarias y la ejecución de modelos en dispositivos físicos permanecen pendientes. El atlas visualiza pertenencia a la colección. Las agrupaciones y los vínculos narrativos requieren datos y evaluación adicionales. [Criterios del atlas](specs/hybrid-multiverse-atlas.md)
 
 ## Evaluación de Copilot
 
@@ -61,13 +77,13 @@ La columna de evidencia distingue pruebas automatizadas, compilaciones anteriore
 
 | ID | Estado | Evidencia o condición pendiente |
 | --- | --- | --- |
-| AC01 | PASS | D30 y D31. El APK de entrega se instaló y abrió sin proyecto Firebase ni credenciales. |
+| AC01 | PASS | El APK release de Atlas se instaló y abrió sin proyecto Firebase ni credenciales. |
 | AC02 | PASS | Pruebas de normalización, código correcto e inválido en el widget, y equivalencia de prefijos con SQLite. |
 | AC03 | PASS | D1 recuperó la sesión tras detener el proceso. Pruebas de logout y restauración con repositorio local. |
 | AC04 | PASS | D1 abrió una ficha de la API y D3 verificó el resultado vacío en una compilación anterior. |
 | AC05 | PASS | D4 verificó el scroll. Pruebas de deduplicación, descarte de una búsqueda antigua y reintento. |
 | AC06 | PASS | Pruebas de repositorio SQLite y flujos de detalle con fallos de escritura inyectados. D1 guardó una ficha real. |
-| AC07 | PASS | D19 verificó guardado, modo avión, cierre forzado, recuperación y lectura de la copia SQLite en la compilación anterior D16. D31 verificó la lectura de dos fichas SQLite sin conexión en el APK D30. |
+| AC07 | PASS | D19 verificó el flujo de guardado y reapertura offline en D16. D31 lo volvió a comprobar para la lectura de SQLite en D30. El APK de Atlas recuperó la ficha y el retrato de Summer en modo avión. |
 | AC08 | PASS | D19 eliminó una ficha en modo avión y comprobó su ausencia tras reiniciar el proceso. |
 | AC09 | PASS | D20 verificó los dos archivos con fichas reales, el acceso offline y la retirada de una copia sin afectar al otro perfil. La prueba SQLite cubre la misma independencia mediante el ID común. |
 | AC10 | PASS | Pruebas de revisión de sesión: respuestas tardías, invalidación, cambio de perfil y recuperación de contexto individual. |
@@ -80,7 +96,7 @@ La columna de evidencia distingue pruebas automatizadas, compilaciones anteriore
 | AC17 | PASS | D7 y D9 comprueban listado y resumen de preparación con el SDK A2UI y apertura de ficha mediante una acción. |
 | AC18 | PASS | D31 verificó una comparación de dos fichas SQLite en modo avión. D30 cubre rechazo de resultados de comparación incompletos. La suite incluye selección explícita y relectura de la copia actual. |
 | AC19 | NOT RUN | Un proveedor sintético cubre una consulta pública fuera de la gramática de reglas y una lectura de catálogo solicitada por el modelo. La inferencia en vivo requiere un proyecto Firebase autorizado conectado a VerseKit. |
-| AC20 | PASS | El repositorio local contiene el código, README y plan. D30 y D31 identifican el APK entregado, su firma y su instalación. |
+| AC20 | PASS | El repositorio local contiene el código, README y plan. La sección Hybrid Multiverse Atlas identifica el APK, su firma y la instalación. |
 | AC21 | NOT RUN | Pendiente configurar Firebase, registrar la firma del APK y ejecutar sideload en un Android elegible para App Check. |
 | AC22 | NOT RUN | D23 verifica arranque sin configuración y estado offline. D22 cubre retorno local con 403, 429 y timeout sintéticos. Queda la verificación contra el servicio real. |
 | AC23 | NOT RUN | Pruebas de esquema estricto, IDs manipulados, revocación durante ejecución y descarte de superficies tardías. Pendiente cubrir la generación real y sus variantes. |

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/ios_header.dart';
 import '../providers/research_providers.dart';
 import '../widgets/research_content.dart';
 import '../../domain/entities/character.dart';
@@ -19,7 +20,15 @@ class ArchiveScreen extends ConsumerStatefulWidget {
 
 class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   String localQuery = '';
+  final input = TextEditingController();
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
   String status = '';
+  String order = 'recent';
   @override
   Widget build(BuildContext context) {
     final saved = ref.watch(
@@ -36,48 +45,87 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           (e) => status.isEmpty || e.character.status.toLowerCase() == status,
         )
         .toList();
-    return researchFrame(
-      context,
-      'Verse Archive · Expedition Mode',
-      'Tus expedientes',
-      [
+    if (order == 'name') {
+      filtered.sort(
+        (a, b) => a.character.name.toLowerCase().compareTo(
+          b.character.name.toLowerCase(),
+        ),
+      );
+    } else {
+      filtered.sort((a, b) => b.savedAt.compareTo(a.savedAt));
+    }
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Text(
-          '${saved.length} fichas guardadas en este dispositivo. El texto está disponible sin conexión; las imágenes requieren conexión.',
+          'TU COLECCIÓN',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.primary,
+            letterSpacing: 1.5,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Archivo',
+          style: Theme.of(context).textTheme.headlineMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
-        TextField(
+        Text(
+          '${saved.length} ${saved.length == 1 ? 'ficha guardada' : 'fichas guardadas'} en este dispositivo. El texto está disponible sin conexión; algunos retratos pueden estar pendientes.',
+        ),
+        const SizedBox(height: 16),
+        ResearchSearchField(
+          controller: input,
+          label: 'Buscar en expedientes',
           onChanged: (v) => setState(() => localQuery = v),
-          decoration: const InputDecoration(
-            labelText: 'Buscar en expedientes',
-            prefixIcon: Icon(Icons.search),
-          ),
+        ),
+        const SizedBox(height: 12),
+        StatusFilter(
+          value: status,
+          onChanged: (value) => setState(() => status = value),
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          initialValue: status,
-          decoration: const InputDecoration(labelText: 'Estado'),
+          initialValue: order,
+          decoration: const InputDecoration(labelText: 'Ordenar por'),
           items: const [
-            DropdownMenuItem(value: '', child: Text('Todos')),
-            DropdownMenuItem(value: 'alive', child: Text('Con vida')),
-            DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
-            DropdownMenuItem(value: 'unknown', child: Text('Desconocido')),
+            DropdownMenuItem(value: 'recent', child: Text('Más recientes')),
+            DropdownMenuItem(value: 'name', child: Text('Nombre')),
           ],
-          onChanged: (value) => setState(() => status = value ?? ''),
+          onChanged: (value) => setState(() => order = value ?? 'recent'),
         ),
         const SizedBox(height: 16),
-        if (filtered.isEmpty)
-          researchEmpty(
+      ],
+    );
+    return ListView.builder(
+      key: const ValueKey('archive-scroll'),
+      padding: iosScrollPadding(
+        context,
+        const EdgeInsets.fromLTRB(20, 24, 20, 32),
+      ),
+      itemCount: filtered.isEmpty ? 2 : filtered.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) return header;
+        if (filtered.isEmpty) {
+          return researchEmpty(
             context,
             saved.isEmpty ? 'Tu archivo está vacío' : 'Sin coincidencias',
             saved.isEmpty
                 ? 'Explora el catálogo y guarda tu primera ficha.'
-                : 'Prueba otro nombre.',
-            'Ir a explorar',
-            widget.onExplore,
-          )
-        else
-          ...filtered.map((e) => tile(e.character)),
-      ],
+                : 'Prueba otro nombre o filtro.',
+            saved.isEmpty ? 'Ir a explorar' : 'Limpiar filtros',
+            saved.isEmpty
+                ? widget.onExplore
+                : () => setState(() {
+                    input.clear();
+                    localQuery = '';
+                    status = '';
+                  }),
+          );
+        }
+        return tile(filtered[index - 1].character);
+      },
     );
   }
 }

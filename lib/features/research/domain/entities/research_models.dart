@@ -20,6 +20,7 @@ abstract class Dossier with _$Dossier {
   const factory Dossier({
     required Character character,
     required String savedAt,
+    int? generation,
   }) = _Dossier;
 }
 

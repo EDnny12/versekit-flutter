@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
@@ -93,9 +94,17 @@ class LocalDataSource {
     final db = await factory.openDatabase(
       filename,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createIntelligencePreferences(db);
+          if (oldVersion < 3) {
+            await db.execute('ALTER TABLE dossiers ADD COLUMN portrait BLOB');
+            await db.execute(
+              'ALTER TABLE dossiers ADD COLUMN generation INTEGER',
+            );
+            await _createPortraitGenerations(db);
+            await db.execute('UPDATE dossiers SET generation = -rowid');
+          }
         },
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, version) async {
@@ -106,14 +115,19 @@ class LocalDataSource {
             'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)',
           );
           await _createIntelligencePreferences(db);
+          await _createPortraitGenerations(db);
           await db.execute(
-            'CREATE TABLE dossiers (profile_id INTEGER NOT NULL REFERENCES profiles(id), character_id INTEGER NOT NULL, snapshot TEXT NOT NULL, saved_at TEXT NOT NULL, PRIMARY KEY(profile_id, character_id))',
+            'CREATE TABLE dossiers (profile_id INTEGER NOT NULL REFERENCES profiles(id), character_id INTEGER NOT NULL, snapshot TEXT NOT NULL, saved_at TEXT NOT NULL, portrait BLOB, generation INTEGER, PRIMARY KEY(profile_id, character_id))',
           );
         },
       ),
     );
     return LocalDataSource(db);
   }
+
+  static Future<void> _createPortraitGenerations(Database db) => db.execute(
+    'CREATE TABLE portrait_generations (id INTEGER PRIMARY KEY AUTOINCREMENT)',
+  );
 
   static Future<void> _createIntelligencePreferences(Database db) => db.execute(
     'CREATE TABLE intelligence_preferences (profile_id INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE, mode TEXT NOT NULL DEFAULT "automatic", cloud_consent INTEGER NOT NULL DEFAULT 0)',
@@ -188,11 +202,11 @@ class LocalDataSource {
     }
   }
 
-  Future<List<({CharacterDto character, String savedAt})>> dossiers(
-    int profile,
-  ) async {
+  Future<List<({CharacterDto character, String savedAt, int? generation})>>
+  dossiers(int profile) async {
     final rows = await db.query(
       'dossiers',
+      columns: ['snapshot', 'saved_at', 'generation'],
       where: 'profile_id = ?',
       whereArgs: [profile],
       orderBy: 'saved_at DESC',
@@ -204,21 +218,96 @@ class LocalDataSource {
               _object(jsonDecode(r['snapshot'] as String)),
             ),
             savedAt: r['saved_at'] as String,
+            generation: r['generation'] as int?,
           ),
         )
         .toList();
   }
 
-  Future<String> save(int profile, CharacterDto character) async {
+  Future<String> save(int profile, CharacterDto character) async =>
+      (await saveWithGeneration(profile, character)).savedAt;
+
+  Future<({String savedAt, int generation})> saveWithGeneration(
+    int profile,
+    CharacterDto character,
+  ) async {
     final savedAt = DateTime.now().toUtc().toIso8601String();
-    await db.insert('dossiers', {
-      'profile_id': profile,
-      'character_id': character.id,
-      'snapshot': character.encode(),
-      'saved_at': savedAt,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
-    return savedAt;
+    final generation = await db.transaction((txn) async {
+      final generation = await txn.insert('portrait_generations', {'id': null});
+      await txn.delete(
+        'portrait_generations',
+        where: 'id = ?',
+        whereArgs: [generation],
+      );
+      await txn.insert('dossiers', {
+        'profile_id': profile,
+        'character_id': character.id,
+        'snapshot': character.encode(),
+        'saved_at': savedAt,
+        'generation': generation,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      return generation;
+    });
+    return (savedAt: savedAt, generation: generation);
   }
+
+  Future<({int? generation, Uint8List? bytes})?> portrait(
+    int profile,
+    int character,
+  ) async {
+    final rows = await db.query(
+      'dossiers',
+      columns: ['generation', 'portrait'],
+      where: 'profile_id = ? AND character_id = ?',
+      whereArgs: [profile, character],
+    );
+    if (rows.isEmpty) return null;
+    return (
+      generation: rows.single['generation'] as int?,
+      bytes: rows.single['portrait'] as Uint8List?,
+    );
+  }
+
+  Future<int?> portraitGeneration(int profile, int character) => db.transaction(
+    (txn) async {
+      final rows = await txn.query(
+        'dossiers',
+        columns: ['generation'],
+        where: 'profile_id = ? AND character_id = ?',
+        whereArgs: [profile, character],
+      );
+      if (rows.isEmpty) return null;
+      final existing = rows.single['generation'] as int?;
+      if (existing != null) return existing;
+      final generation = await txn.insert('portrait_generations', {'id': null});
+      await txn.delete(
+        'portrait_generations',
+        where: 'id = ?',
+        whereArgs: [generation],
+      );
+      await txn.update(
+        'dossiers',
+        {'generation': generation},
+        where: 'profile_id = ? AND character_id = ? AND generation IS NULL',
+        whereArgs: [profile, character],
+      );
+      return generation;
+    },
+  );
+
+  Future<bool> attachPortrait(
+    int profile,
+    int character,
+    int generation,
+    Uint8List bytes,
+  ) async =>
+      await db.update(
+        'dossiers',
+        {'portrait': bytes},
+        where: 'profile_id = ? AND character_id = ? AND generation = ?',
+        whereArgs: [profile, character, generation],
+      ) ==
+      1;
 
   Future<void> remove(int profile, int character) async {
     await db.delete(

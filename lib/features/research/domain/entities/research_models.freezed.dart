@@ -291,7 +291,7 @@ as int?,
 /// @nodoc
 mixin _$Dossier {
 
- Character get character; String get savedAt;
+ Character get character; String get savedAt; int? get generation;
 /// Create a copy of Dossier
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -303,20 +303,20 @@ $DossierCopyWith<Dossier> get copyWith => _$DossierCopyWithImpl<Dossier>(this as
 @override
 bool operator ==(Object other) {
   final _this = this as Dossier;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Dossier&&(identical(other.character, _this.character) || other.character == _this.character)&&(identical(other.savedAt, _this.savedAt) || other.savedAt == _this.savedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Dossier&&(identical(other.character, _this.character) || other.character == _this.character)&&(identical(other.savedAt, _this.savedAt) || other.savedAt == _this.savedAt)&&(identical(other.generation, _this.generation) || other.generation == _this.generation));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Dossier;
-  return Object.hash(runtimeType,_this.character,_this.savedAt);
+  return Object.hash(runtimeType,_this.character,_this.savedAt,_this.generation);
 }
 
 @override
 String toString() {
   final _this = this as Dossier;
-  return 'Dossier(character: ${_this.character}, savedAt: ${_this.savedAt})';
+  return 'Dossier(character: ${_this.character}, savedAt: ${_this.savedAt}, generation: ${_this.generation})';
 }
 
 
@@ -327,7 +327,7 @@ abstract mixin class $DossierCopyWith<$Res>  {
   factory $DossierCopyWith(Dossier value, $Res Function(Dossier) _then) = _$DossierCopyWithImpl;
 @useResult
 $Res call({
- Character character, String savedAt
+ Character character, String savedAt, int? generation
 });
 
 
@@ -344,11 +344,12 @@ class _$DossierCopyWithImpl<$Res>
 
 /// Create a copy of Dossier
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? character = null,Object? savedAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? character = null,Object? savedAt = null,Object? generation = freezed,}) {
   return _then(Dossier(
 character: null == character ? _self.character : character // ignore: cast_nullable_to_non_nullable
 as Character,savedAt: null == savedAt ? _self.savedAt : savedAt // ignore: cast_nullable_to_non_nullable
-as String,
+as String,generation: freezed == generation ? _self.generation : generation // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 /// Create a copy of Dossier
@@ -442,10 +443,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Character character,  String savedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Character character,  String savedAt,  int? generation)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Dossier() when $default != null:
-return $default(_that.character,_that.savedAt);case _:
+return $default(_that.character,_that.savedAt,_that.generation);case _:
   return orElse();
 
 }
@@ -463,10 +464,10 @@ return $default(_that.character,_that.savedAt);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Character character,  String savedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Character character,  String savedAt,  int? generation)  $default,) {final _that = this;
 switch (_that) {
 case _Dossier():
-return $default(_that.character,_that.savedAt);case _:
+return $default(_that.character,_that.savedAt,_that.generation);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -483,10 +484,10 @@ return $default(_that.character,_that.savedAt);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Character character,  String savedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Character character,  String savedAt,  int? generation)?  $default,) {final _that = this;
 switch (_that) {
 case _Dossier() when $default != null:
-return $default(_that.character,_that.savedAt);case _:
+return $default(_that.character,_that.savedAt,_that.generation);case _:
   return null;
 
 }
@@ -498,11 +499,12 @@ return $default(_that.character,_that.savedAt);case _:
 
 
 class _Dossier implements Dossier {
-  const _Dossier({required this.character, required this.savedAt});
+  const _Dossier({required this.character, required this.savedAt, this.generation});
   
 
 @override final  Character character;
 @override final  String savedAt;
+@override final  int? generation;
 
 /// Create a copy of Dossier
 /// with the given fields replaced by the non-null parameter values.
@@ -514,18 +516,18 @@ _$DossierCopyWith<_Dossier> get copyWith => __$DossierCopyWithImpl<_Dossier>(thi
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Dossier&&(identical(other.character, character) || other.character == character)&&(identical(other.savedAt, savedAt) || other.savedAt == savedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Dossier&&(identical(other.character, character) || other.character == character)&&(identical(other.savedAt, savedAt) || other.savedAt == savedAt)&&(identical(other.generation, generation) || other.generation == generation));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,character,savedAt);
+    return Object.hash(runtimeType,character,savedAt,generation);
 }
 
 @override
 String toString() {
-    return 'Dossier(character: $character, savedAt: $savedAt)';
+    return 'Dossier(character: $character, savedAt: $savedAt, generation: $generation)';
 }
 
 
@@ -536,7 +538,7 @@ abstract mixin class _$DossierCopyWith<$Res> implements $DossierCopyWith<$Res> {
   factory _$DossierCopyWith(_Dossier value, $Res Function(_Dossier) _then) = __$DossierCopyWithImpl;
 @override @useResult
 $Res call({
- Character character, String savedAt
+ Character character, String savedAt, int? generation
 });
 
 
@@ -553,11 +555,12 @@ class __$DossierCopyWithImpl<$Res>
 
 /// Create a copy of Dossier
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? character = null,Object? savedAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? character = null,Object? savedAt = null,Object? generation = freezed,}) {
   return _then(_Dossier(
 character: null == character ? _self.character : character // ignore: cast_nullable_to_non_nullable
 as Character,savedAt: null == savedAt ? _self.savedAt : savedAt // ignore: cast_nullable_to_non_nullable
-as String,
+as String,generation: freezed == generation ? _self.generation : generation // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 

@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:fpdart/fpdart.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +14,7 @@ import '../../domain/entities/intelligence_preferences.dart';
 import '../../domain/repositories/intelligence_preferences_repository.dart';
 import '../../domain/entities/research_models.dart';
 import '../../domain/repositories/research_repository.dart';
+import '../../domain/repositories/portrait_repository.dart';
 import '../data_sources/research_data_sources.dart';
 import '../dto/character_dto.dart';
 
@@ -54,9 +57,140 @@ class CatalogRepositoryImpl implements CatalogRepository {
 }
 
 class LocalRepositoryImpl
-    implements LocalRepository, IntelligencePreferencesRepository {
-  const LocalRepositoryImpl(this.source);
+    implements
+        LocalRepository,
+        IntelligencePreferencesRepository,
+        PortraitRepository {
+  LocalRepositoryImpl(this.source, {http.Client Function()? portraitClient})
+    : _portraitClient = portraitClient ?? http.Client.new;
+  final http.Client Function() _portraitClient;
+  final Map<String, Future<bool>> _portraitPending = {};
   final LocalDataSource source;
+  @override
+  Future<Uint8List?> portrait(
+    int profile,
+    int character,
+    int generation,
+  ) async {
+    final row = await source.portrait(profile, character);
+    return row?.generation == generation ? row?.bytes : null;
+  }
+
+  @override
+  Future<bool> downloadPortrait(
+    int profile,
+    int character,
+    int generation,
+  ) async {
+    final key = '$profile:$character:$generation';
+    final existing = _portraitPending[key];
+    if (existing != null) return existing;
+    final future = _downloadPortrait(profile, character, generation);
+    _portraitPending[key] = future;
+    try {
+      return await future;
+    } finally {
+      _portraitPending.remove(key);
+    }
+  }
+
+  Future<bool> _downloadPortrait(
+    int profile,
+    int character,
+    int generation,
+  ) async {
+    try {
+      final current = await source.portrait(profile, character);
+      if (character <= 0 ||
+          current == null ||
+          current.generation != generation) {
+        return false;
+      }
+      if (current.bytes != null) return true;
+      final client = _portraitClient();
+      try {
+        Future<Uint8List?> fetch() async {
+          final request = http.Request(
+            'GET',
+            Uri.https(
+              'rickandmortyapi.com',
+              '/api/character/avatar/$character.jpeg',
+            ),
+          )..followRedirects = false;
+          final response = await client.send(request);
+          final type = response.headers['content-type']
+              ?.split(';')
+              .first
+              .trim()
+              .toLowerCase();
+          if (response.statusCode != 200 ||
+              (type != 'image/jpeg' && type != 'image/png') ||
+              (response.contentLength ?? 0) > 256 * 1024) {
+            return null;
+          }
+          final bytes = BytesBuilder(copy: false);
+          await for (final chunk in response.stream) {
+            if (bytes.length + chunk.length > 256 * 1024) return null;
+            bytes.add(chunk);
+          }
+          final data = bytes.takeBytes();
+          final jpeg =
+              data.length >= 3 &&
+              data[0] == 255 &&
+              data[1] == 216 &&
+              data[2] == 255;
+          final png =
+              data.length >= 8 &&
+              const [
+                137,
+                80,
+                78,
+                71,
+                13,
+                10,
+                26,
+                10,
+              ].asMap().entries.every((e) => data[e.key] == e.value);
+          if (!(type == 'image/jpeg' && jpeg || type == 'image/png' && png)) {
+            return null;
+          }
+          final buffer = await ui.ImmutableBuffer.fromUint8List(data);
+          try {
+            final descriptor = await ui.ImageDescriptor.encoded(buffer);
+            try {
+              if (descriptor.width <= 0 ||
+                  descriptor.height <= 0 ||
+                  descriptor.width > 1024 ||
+                  descriptor.height > 1024) {
+                return null;
+              }
+              final codec = await descriptor.instantiateCodec();
+              try {
+                final frame = await codec.getNextFrame();
+                frame.image.dispose();
+              } finally {
+                codec.dispose();
+              }
+            } finally {
+              descriptor.dispose();
+            }
+          } finally {
+            buffer.dispose();
+          }
+          return data;
+        }
+
+        final bytes = await fetch().timeout(const Duration(seconds: 10));
+        return bytes != null &&
+            await source.attachPortrait(profile, character, generation, bytes);
+      } finally {
+        client.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<Either<Failure, T>> _map<T>(Future<T> Function() action) async {
     try {
       return Right(await action());
@@ -129,21 +263,27 @@ class LocalRepositoryImpl
   Future<Either<Failure, List<Dossier>>> dossiers(int profile) => _map(
     () async => (await source.dossiers(profile))
         .map(
-          (d) => Dossier(character: d.character.toEntity(), savedAt: d.savedAt),
+          (d) => Dossier(
+            character: d.character.toEntity(),
+            savedAt: d.savedAt,
+            generation: d.generation,
+          ),
         )
         .toList(),
   );
   @override
   Future<Either<Failure, Dossier>> save(int profile, Character character) =>
-      _map(
-        () async => Dossier(
+      _map(() async {
+        final result = await source.saveWithGeneration(
+          profile,
+          CharacterDto.fromEntity(character),
+        );
+        return Dossier(
           character: character,
-          savedAt: await source.save(
-            profile,
-            CharacterDto.fromEntity(character),
-          ),
-        ),
-      );
+          savedAt: result.savedAt,
+          generation: result.generation,
+        );
+      });
   @override
   Future<Either<Failure, void>> remove(int profile, int character) =>
       _map(() => source.remove(profile, character));

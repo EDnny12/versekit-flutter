@@ -13,7 +13,7 @@ part of 'copilot_provider.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
-mixin _$CopilotState {
+mixin _$CopilotState implements DiagnosticableTreeMixin {
 
  String get filter; String get activeName; bool get nameSearchActive; bool get comparisonMode; String get message; List<Character>? get matches; int get surfaceRevision; bool get publicResults; bool get loading; String? get summary; String? get localSearchSource; List<Character>? get comparisonFirst; List<Character>? get comparisonSecond; int? get firstChoice; int? get secondChoice; bool get comparisonPublic;
 /// Create a copy of CopilotState
@@ -23,6 +23,13 @@ mixin _$CopilotState {
 $CopilotStateCopyWith<CopilotState> get copyWith => _$CopilotStateCopyWithImpl<CopilotState>(this as CopilotState, _$identity);
 
 
+@override
+void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+  final _this = this as CopilotState;
+  properties
+    ..add(DiagnosticsProperty('type', 'CopilotState'))
+    ..add(DiagnosticsProperty('filter', _this.filter))..add(DiagnosticsProperty('activeName', _this.activeName))..add(DiagnosticsProperty('nameSearchActive', _this.nameSearchActive))..add(DiagnosticsProperty('comparisonMode', _this.comparisonMode))..add(DiagnosticsProperty('message', _this.message))..add(DiagnosticsProperty('matches', _this.matches))..add(DiagnosticsProperty('surfaceRevision', _this.surfaceRevision))..add(DiagnosticsProperty('publicResults', _this.publicResults))..add(DiagnosticsProperty('loading', _this.loading))..add(DiagnosticsProperty('summary', _this.summary))..add(DiagnosticsProperty('localSearchSource', _this.localSearchSource))..add(DiagnosticsProperty('comparisonFirst', _this.comparisonFirst))..add(DiagnosticsProperty('comparisonSecond', _this.comparisonSecond))..add(DiagnosticsProperty('firstChoice', _this.firstChoice))..add(DiagnosticsProperty('secondChoice', _this.secondChoice))..add(DiagnosticsProperty('comparisonPublic', _this.comparisonPublic));
+}
 
 @override
 bool operator ==(Object other) {
@@ -38,7 +45,7 @@ int get hashCode {
 }
 
 @override
-String toString() {
+String toString({ DiagnosticLevel minLevel = DiagnosticLevel.info }) {
   final _this = this as CopilotState;
   return 'CopilotState(filter: ${_this.filter}, activeName: ${_this.activeName}, nameSearchActive: ${_this.nameSearchActive}, comparisonMode: ${_this.comparisonMode}, message: ${_this.message}, matches: ${_this.matches}, surfaceRevision: ${_this.surfaceRevision}, publicResults: ${_this.publicResults}, loading: ${_this.loading}, summary: ${_this.summary}, localSearchSource: ${_this.localSearchSource}, comparisonFirst: ${_this.comparisonFirst}, comparisonSecond: ${_this.comparisonSecond}, firstChoice: ${_this.firstChoice}, secondChoice: ${_this.secondChoice}, comparisonPublic: ${_this.comparisonPublic})';
 }
@@ -226,7 +233,7 @@ return $default(_that.filter,_that.activeName,_that.nameSearchActive,_that.compa
 /// @nodoc
 
 
-class _CopilotState implements CopilotState {
+class _CopilotState with DiagnosticableTreeMixin implements CopilotState {
   const _CopilotState({this.filter = '', this.activeName = '', this.nameSearchActive = false, this.comparisonMode = false, this.message = 'Escribe un nombre para buscar en tus expedientes.',  List<Character>? matches, this.surfaceRevision = 0, this.publicResults = false, this.loading = false, this.summary, this.localSearchSource,  List<Character>? comparisonFirst,  List<Character>? comparisonSecond, this.firstChoice, this.secondChoice, this.comparisonPublic = false}): _matches = matches,_comparisonFirst = comparisonFirst,_comparisonSecond = comparisonSecond;
   
 
@@ -278,6 +285,12 @@ class _CopilotState implements CopilotState {
 _$CopilotStateCopyWith<_CopilotState> get copyWith => __$CopilotStateCopyWithImpl<_CopilotState>(this, _$identity);
 
 
+@override
+void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    properties
+    ..add(DiagnosticsProperty('type', 'CopilotState'))
+    ..add(DiagnosticsProperty('filter', filter))..add(DiagnosticsProperty('activeName', activeName))..add(DiagnosticsProperty('nameSearchActive', nameSearchActive))..add(DiagnosticsProperty('comparisonMode', comparisonMode))..add(DiagnosticsProperty('message', message))..add(DiagnosticsProperty('matches', matches))..add(DiagnosticsProperty('surfaceRevision', surfaceRevision))..add(DiagnosticsProperty('publicResults', publicResults))..add(DiagnosticsProperty('loading', loading))..add(DiagnosticsProperty('summary', summary))..add(DiagnosticsProperty('localSearchSource', localSearchSource))..add(DiagnosticsProperty('comparisonFirst', comparisonFirst))..add(DiagnosticsProperty('comparisonSecond', comparisonSecond))..add(DiagnosticsProperty('firstChoice', firstChoice))..add(DiagnosticsProperty('secondChoice', secondChoice))..add(DiagnosticsProperty('comparisonPublic', comparisonPublic));
+}
 
 @override
 bool operator ==(Object other) {
@@ -291,7 +304,7 @@ int get hashCode {
 }
 
 @override
-String toString() {
+String toString({ DiagnosticLevel minLevel = DiagnosticLevel.info }) {
     return 'CopilotState(filter: $filter, activeName: $activeName, nameSearchActive: $nameSearchActive, comparisonMode: $comparisonMode, message: $message, matches: $matches, surfaceRevision: $surfaceRevision, publicResults: $publicResults, loading: $loading, summary: $summary, localSearchSource: $localSearchSource, comparisonFirst: $comparisonFirst, comparisonSecond: $comparisonSecond, firstChoice: $firstChoice, secondChoice: $secondChoice, comparisonPublic: $comparisonPublic)';
 }
 

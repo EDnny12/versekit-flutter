@@ -11,10 +11,12 @@ class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({
     super.key,
     required this.onOpen,
+    this.focusNode,
     required this.onQueryChanged,
     required this.onSearch,
   });
   final void Function(Character) onOpen;
+  final FocusNode? focusNode;
   final void Function(String) onQueryChanged;
   final Future<void> Function({bool next}) onSearch;
   @override
@@ -88,182 +90,166 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         }
       });
     }
-    return NotificationListener<ScrollNotification>(
-      onNotification: (notification) {
-        if (notification is ScrollEndNotification) {
-          requestedThisGesture = false;
-        }
-        if (!resettingScroll &&
-            !requestedThisGesture &&
-            (notification is ScrollUpdateNotification ||
-                notification is OverscrollNotification) &&
-            notification.depth == 0 &&
-            notification.metrics.extentAfter < 400 &&
-            hasNext &&
-            !loading &&
-            !moreLoading &&
-            !moreError) {
-          requestedThisGesture = true;
-          final capturedCriteria = nextCriteria;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || criteria != capturedCriteria) return;
-            final current = ref.read(researchControllerProvider).value;
-            if (current != null &&
-                current.profile?.id == capturedCriteria.$1 &&
-                current.query == capturedCriteria.$2 &&
-                current.status == capturedCriteria.$3 &&
-                current.hasNext &&
-                !current.loading &&
-                !current.moreLoading &&
-                !current.moreError) {
-              widget.onSearch(next: true);
-            }
-          });
-        }
-        return false;
-      },
-      child: CustomScrollView(
-        key: const ValueKey('explore-scroll'),
-        controller: scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              24 +
-                  (Theme.of(context).platform == TargetPlatform.iOS
-                      ? MediaQuery.paddingOf(context).top +
-                            iosToolbarHeight(context)
-                      : 0),
-              20,
-              32,
-            ),
-            sliver: SliverList.list(
-              children: [
-                Text(
-                  'VERSE EXPLORER',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Explorar',
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 22),
-                TextField(
-                  key: ValueKey('search-$profileId'),
-                  controller: input,
-                  onChanged: widget.onQueryChanged,
-                  decoration: InputDecoration(
-                    labelText: 'Buscar por nombre',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: IconButton(
-                      tooltip: 'Limpiar búsqueda',
-                      icon: const Icon(Icons.close),
-                      onPressed: () {
-                        controller.setQuery('');
-                        widget.onSearch();
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: status,
-                  decoration: const InputDecoration(labelText: 'Estado'),
-                  items: const [
-                    DropdownMenuItem(value: '', child: Text('Todos')),
-                    DropdownMenuItem(value: 'alive', child: Text('Con vida')),
-                    DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
-                    DropdownMenuItem(
-                      value: 'unknown',
-                      child: Text('Desconocido'),
-                    ),
-                  ],
-                  onChanged: (s) {
-                    controller.setStatus(s ?? '');
-                    widget.onSearch();
-                  },
-                ),
-                const SizedBox(height: 18),
-                if (loading)
-                  const Center(child: CircularProgressIndicator())
-                else if (error)
-                  researchEmpty(
-                    context,
-                    'No pudimos consultar el catálogo.',
-                    'Comprueba tu conexión o abre tus expedientes guardados.',
-                    'Reintentar',
-                    () => widget.onSearch(),
-                  )
-                else if (results.isEmpty)
-                  researchEmpty(
-                    context,
-                    'Sin coincidencias',
-                    'Prueba otro nombre o filtro.',
-                    'Limpiar filtros',
-                    () {
-                      controller.setQuery('');
-                      controller.setStatus('');
-                      widget.onSearch();
-                    },
-                  )
-                else ...[
+    return RefreshIndicator(
+      onRefresh: () => widget.onSearch(),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification is ScrollEndNotification) {
+            requestedThisGesture = false;
+          }
+          if (!resettingScroll &&
+              !requestedThisGesture &&
+              (notification is ScrollUpdateNotification ||
+                  notification is OverscrollNotification) &&
+              notification.depth == 0 &&
+              notification.metrics.extentAfter < 400 &&
+              hasNext &&
+              !loading &&
+              !moreLoading &&
+              !moreError) {
+            requestedThisGesture = true;
+            final capturedCriteria = nextCriteria;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || criteria != capturedCriteria) return;
+              final current = ref.read(researchControllerProvider).value;
+              if (current != null &&
+                  current.profile?.id == capturedCriteria.$1 &&
+                  current.query == capturedCriteria.$2 &&
+                  current.status == capturedCriteria.$3 &&
+                  current.hasNext &&
+                  !current.loading &&
+                  !current.moreLoading &&
+                  !current.moreError) {
+                widget.onSearch(next: true);
+              }
+            });
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          key: const ValueKey('explore-scroll'),
+          controller: scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                24 +
+                    (Theme.of(context).platform == TargetPlatform.iOS
+                        ? MediaQuery.paddingOf(context).top +
+                              iosToolbarHeight(context)
+                        : 0),
+                20,
+                32,
+              ),
+              sliver: SliverList.list(
+                children: [
                   Text(
-                    '${results.length} personajes cargados',
-                    style: Theme.of(context).textTheme.labelMedium,
+                    'VERSE EXPLORER',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                      letterSpacing: 2,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                    ),
                   ),
                   const SizedBox(height: 8),
+                  Text(
+                    'Explorar',
+                    style: Theme.of(context).textTheme.headlineMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 22),
+                  ResearchSearchField(
+                    key: ValueKey('search-$profileId'),
+                    controller: input,
+                    focusNode: widget.focusNode,
+                    label: 'Buscar por nombre',
+                    onChanged: widget.onQueryChanged,
+                    onSubmitted: () => widget.onSearch(),
+                  ),
+                  const SizedBox(height: 12),
+                  StatusFilter(
+                    value: status,
+                    onChanged: (value) {
+                      controller.setStatus(value);
+                      widget.onSearch();
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                  if (loading)
+                    const Center(child: CircularProgressIndicator())
+                  else if (error)
+                    researchEmpty(
+                      context,
+                      'No pudimos consultar el catálogo.',
+                      'Comprueba tu conexión o abre tus expedientes guardados.',
+                      'Reintentar',
+                      () => widget.onSearch(),
+                    )
+                  else if (results.isEmpty)
+                    researchEmpty(
+                      context,
+                      'Sin coincidencias',
+                      'Prueba otro nombre o filtro.',
+                      'Limpiar filtros',
+                      () {
+                        controller.setQuery('');
+                        controller.setStatus('');
+                        widget.onSearch();
+                      },
+                    )
+                  else ...[
+                    Text(
+                      '${results.length} personajes cargados',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          if (!loading && !error && results.isNotEmpty)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              sliver: SliverList.builder(
-                itemCount: results.length,
-                itemBuilder: (context, index) => characterTile(
-                  context,
-                  results[index],
-                  model.saved,
-                  widget.onOpen,
-                ),
               ),
             ),
-          if (!loading && !error && (moreLoading || moreError))
+            if (!loading && !error && results.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverList.builder(
+                  itemCount: results.length,
+                  itemBuilder: (context, index) => characterTile(
+                    context,
+                    results[index],
+                    model.saved,
+                    widget.onOpen,
+                  ),
+                ),
+              ),
+            if (!loading && !error && (moreLoading || moreError))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Center(
+                    child: moreLoading
+                        ? Semantics(
+                            label: 'Cargando más personajes',
+                            child: const CircularProgressIndicator(),
+                          )
+                        : OutlinedButton(
+                            onPressed: () => widget.onSearch(next: true),
+                            child: const Text('Reintentar siguiente página'),
+                          ),
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Center(
-                  child: moreLoading
-                      ? Semantics(
-                          label: 'Cargando más personajes',
-                          child: const CircularProgressIndicator(),
-                        )
-                      : OutlinedButton(
-                          onPressed: () => widget.onSearch(next: true),
-                          child: const Text('Reintentar siguiente página'),
-                        ),
-                ),
+              child: SizedBox(
+                height:
+                    32 +
+                    (Theme.of(context).platform == TargetPlatform.iOS
+                        ? MediaQuery.paddingOf(context).bottom + 70
+                        : 0),
               ),
             ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height:
-                  32 +
-                  (Theme.of(context).platform == TargetPlatform.iOS
-                      ? MediaQuery.paddingOf(context).bottom + 70
-                      : 0),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

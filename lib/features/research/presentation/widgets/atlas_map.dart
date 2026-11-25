@@ -1,0 +1,306 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+
+import '../../domain/entities/character.dart';
+import 'character_portrait.dart';
+
+/// A static collection map. Each spoke denotes membership, not a relationship.
+class AtlasMap extends StatefulWidget {
+  const AtlasMap({
+    super.key,
+    required this.characters,
+    required this.onOpen,
+    this.selectedId,
+  });
+  final List<Character> characters;
+  final int? selectedId;
+  final void Function(Character) onOpen;
+  @override
+  State<AtlasMap> createState() => _AtlasMapState();
+}
+
+class _AtlasMapState extends State<AtlasMap> {
+  final transform = TransformationController();
+  Size? viewport;
+  Size? canvasSize;
+  @override
+  void dispose() {
+    transform.dispose();
+    super.dispose();
+  }
+
+  void reset() {
+    final view = viewport, canvas = canvasSize;
+    if (view == null || canvas == null) return;
+    transform.value = Matrix4.identity()
+      ..translateByDouble(
+        (view.width - canvas.width) / 2,
+        (view.height - canvas.height) / 2,
+        0,
+        1,
+      );
+  }
+
+  void zoom(double factor) {
+    final view = viewport;
+    if (view == null) return;
+    final current = transform.value.getMaxScaleOnAxis();
+    final next = (current * factor).clamp(.7, 2.5);
+    final ratio = next / current;
+    final center = Offset(view.width / 2, view.height / 2);
+    transform.value = Matrix4.identity()
+      ..translateByDouble(center.dx, center.dy, 0, 1)
+      ..scaleByDouble(ratio, ratio, 1, 1)
+      ..translateByDouble(-center.dx, -center.dy, 0, 1)
+      ..multiply(transform.value);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Container(
+        height: widget.characters.isEmpty ? 240 : 350,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          gradient: const RadialGradient(
+            center: Alignment(-.15, -.2),
+            radius: 1.15,
+            colors: [Color(0xff203945), Color(0xff0b1621), Color(0xff09111b)],
+          ),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xff29404b)),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final textHeight = MediaQuery.textScalerOf(context).scale(30);
+            final spacing = math.max(1.0, (95 + textHeight) / 125);
+            final size = Size(
+              math.max(constraints.maxWidth, 540 * spacing),
+              math.max(390, 540 * spacing),
+            );
+            final view = Size(constraints.maxWidth, constraints.maxHeight);
+            if (viewport != view || canvasSize != size) {
+              viewport = view;
+              canvasSize = size;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) reset();
+              });
+            }
+            final center = Offset(size.width / 2, size.height / 2);
+            Offset position(int index) {
+              if (widget.characters.length <= 2) {
+                final angle = index == 0 ? -2.5 : .48;
+                return center +
+                    Offset(
+                      math.cos(angle) * 112 * spacing,
+                      math.sin(angle) * 112 * spacing * .775,
+                    );
+              }
+              final inner = index < 3;
+              final slot = inner ? index : index - 3;
+              final slots = inner ? (widget.characters.length == 2 ? 2 : 3) : 7;
+              final angle = -math.pi / 2 + 2 * math.pi * slot / slots;
+              final radius = (inner ? 112.0 : 220.0) * spacing;
+              return center +
+                  Offset(
+                    math.cos(angle) * radius,
+                    math.sin(angle) * radius * .775,
+                  );
+            }
+
+            final positions = List.generate(widget.characters.length, position);
+            return Stack(
+              children: [
+                InteractiveViewer(
+                  transformationController: transform,
+                  minScale: .7,
+                  maxScale: 2.5,
+                  constrained: false,
+                  boundaryMargin: const EdgeInsets.all(300),
+                  child: SizedBox(
+                    width: size.width,
+                    height: size.height,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _Rails(center, positions, spacing),
+                          ),
+                        ),
+                        for (var i = 0; i < positions.length; i++)
+                          Positioned(
+                            left: positions[i].dx - 55,
+                            top: positions[i].dy - 36,
+                            width: 110,
+                            child: _Node(
+                              character: widget.characters[i],
+                              selected:
+                                  widget.characters[i].id == widget.selectedId,
+                              onTap: () => widget.onOpen(widget.characters[i]),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+      if (widget.characters.isNotEmpty)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            IconButton(
+              tooltip: 'Alejar',
+              onPressed: () => zoom(.8),
+              icon: const Icon(Icons.remove),
+            ),
+            IconButton(
+              tooltip: 'Centrar atlas',
+              onPressed: reset,
+              icon: const Icon(Icons.center_focus_strong),
+            ),
+            IconButton(
+              tooltip: 'Acercar',
+              onPressed: () => zoom(1.25),
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+    ],
+  );
+}
+
+class _Node extends StatelessWidget {
+  const _Node({
+    required this.character,
+    required this.onTap,
+    required this.selected,
+  });
+  final Character character;
+  final VoidCallback onTap;
+  final bool selected;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    button: true,
+    label: 'Abrir ${character.name}, expediente guardado',
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xff87ddca)
+                        .withValues(alpha: selected ? .35 : .16),
+                    blurRadius: selected ? 18 : 10,
+                  ),
+                ],
+                border: Border.all(
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.transparent,
+                  width: 2,
+                ),
+              ),
+              child: ClipOval(
+                child: CharacterPortrait(
+                  character: character,
+                  width: 64,
+                  height: 64,
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              character.name,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _Rails extends CustomPainter {
+  const _Rails(this.center, this.positions, this.spacing);
+  final Offset center;
+  final List<Offset> positions;
+  final double spacing;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final guide = Paint()
+      ..color = const Color(0x774b727b)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final radius in [112.0, 220.0]) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: center,
+          width: radius * 2,
+          height: radius * 1.55,
+        ),
+        guide,
+      );
+    }
+    final star = Paint()..color = const Color(0x8895b5bb);
+    for (var i = 0; i < 32; i++) {
+      final x = (i * 97 % 521).toDouble() / 521 * size.width;
+      final y = (i * 173 % 509).toDouble() / 509 * size.height;
+      canvas.drawCircle(Offset(x, y), i % 7 == 0 ? 1.4 : .7, star);
+    }
+    final spoke = Paint()
+      ..color = const Color(0x885d8a91)
+      ..strokeWidth = 1;
+    for (final point in positions) {
+      canvas.drawLine(center, point, spoke);
+    }
+    final mark = Paint()
+      ..color = const Color(0xffa4ded1)
+      ..strokeWidth = 1.3
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(center, 8, mark);
+    canvas.drawLine(
+      center + const Offset(-14, 0),
+      center + const Offset(-4, 0),
+      mark,
+    );
+    canvas.drawLine(
+      center + const Offset(4, 0),
+      center + const Offset(14, 0),
+      mark,
+    );
+    canvas.drawLine(
+      center + const Offset(0, -14),
+      center + const Offset(0, -4),
+      mark,
+    );
+    canvas.drawLine(
+      center + const Offset(0, 4),
+      center + const Offset(0, 14),
+      mark,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Rails oldDelegate) =>
+      oldDelegate.center != center ||
+      oldDelegate.spacing != spacing ||
+      !listEquals(oldDelegate.positions, positions);
+}

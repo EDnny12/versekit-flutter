@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -9,6 +11,7 @@ import '../../domain/entities/character.dart';
 import '../../domain/entities/research_models.dart';
 import '../../domain/repositories/research_repository.dart';
 import '../../domain/use_cases/research_use_cases.dart';
+import 'portrait_provider.dart';
 
 part 'research_providers.freezed.dart';
 part 'research_providers.g.dart';
@@ -525,6 +528,16 @@ class ResearchController extends _$ResearchController {
           .toList();
       if (committed != null) updated.insert(0, committed);
       state = AsyncData(now.copyWith(saved: updated));
+      if (committed?.generation != null) {
+        unawaited(
+          capturedRef.read(portraitDownloadsProvider)((
+            profile: id,
+            character: character.id,
+            savedAt: committed!.savedAt,
+            generation: committed.generation!,
+          )),
+        );
+      }
       return !obsolete &&
           capturedRef.mounted &&
           revision == _revision &&

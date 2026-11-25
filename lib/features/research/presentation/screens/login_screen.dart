@@ -61,6 +61,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextField(
                   controller: phone,
                   keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) {
+                    if (error != null) setState(() => error = null);
+                  },
                   autofillHints: const [AutofillHints.telephoneNumber],
                   decoration: InputDecoration(
                     labelText: 'Número de celular',
@@ -89,6 +93,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   TextField(
                     controller: code,
                     keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) {
+                      if (codeError != null) setState(() => codeError = null);
+                    },
                     decoration: InputDecoration(
                       labelText: 'Código de demostración',
                       errorText: codeError,

@@ -7,21 +7,29 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../../../core/widgets/ios_header.dart';
 
 import '../../domain/entities/character.dart';
+import '../../domain/entities/public_catalog_safety.dart';
+import 'related_characters_screen.dart';
 import '../providers/research_providers.dart';
+import '../widgets/research_content.dart';
+import '../widgets/character_portrait.dart';
+import '../providers/portrait_provider.dart';
 
 class DetailScreen extends ConsumerStatefulWidget {
   const DetailScreen({
     super.key,
     required this.character,
     required this.profileId,
+    this.onCopilot,
   });
   final Character character;
   final int profileId;
+  final VoidCallback? onCopilot;
   @override
   ConsumerState<DetailScreen> createState() => _DetailScreenState();
 }
 
 class _DetailScreenState extends ConsumerState<DetailScreen> {
+  bool expanded = false;
   Future<void> _toggle() async {
     final controller = ref.read(researchControllerProvider.notifier);
     final epoch = controller.effectEpoch;
@@ -106,6 +114,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   @override
   Widget build(BuildContext context) {
     final c = widget.character;
+    final firstName = c.name.trim().split(RegExp(r'\s+')).first;
     final current = ref.watch(researchControllerProvider).value;
     final savedAt = current?.profile?.id == widget.profileId
         ? current?.saved
@@ -113,6 +122,20 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               .firstOrNull
               ?.savedAt
         : null;
+    final dossier = current?.profile?.id == widget.profileId
+        ? current?.saved.where((d) => d.character.id == c.id).firstOrNull
+        : null;
+    final generation = dossier?.generation;
+    final portrait = savedAt == null || generation == null
+        ? null
+        : ref.watch(
+            portraitProvider((
+              profile: widget.profileId,
+              character: c.id,
+              savedAt: savedAt,
+              generation: generation,
+            )),
+          );
     final busy = current?.dossierWrites.contains(c.id) ?? false;
     final failure = current?.profile?.id == widget.profileId
         ? current?.dossierFailures[c.id]
@@ -124,17 +147,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         bottomBar: false,
       ),
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: Image.network(
-            c.image,
-            height: 240,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => Container(
-              height: 160,
-              color: const Color(0xff162431),
-              child: const Icon(Icons.person_outline, size: 64),
-            ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: CharacterPortrait(character: c, width: 200, height: 200),
           ),
         ),
         const SizedBox(height: 20),
@@ -152,12 +169,29 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           style: Theme.of(context).textTheme.headlineMedium
               ?.copyWith(fontWeight: FontWeight.bold),
         ),
+        const SizedBox(height: 8),
+        Text('${displayStatus(c.status)} · ${displaySpecies(c.species)}'),
+        if (c.origin.isNotEmpty &&
+            c.origin.toLowerCase() != 'unknown' &&
+            c.origin.toLowerCase() != 'desconocido')
+          Text('Origen: ${c.origin}'),
         const SizedBox(height: 12),
         Text(
           savedAt == null
               ? 'Esta ficha aún no está guardada.'
-              : 'Datos disponibles sin conexión · imagen no descargada\nGuardado: ${DateTime.parse(savedAt).toLocal().toString().substring(0, 16)}',
+              : 'Datos disponibles sin conexión · ${portrait?.value != null ? 'retrato guardado' : 'retrato pendiente'}\nGuardado: ${DateTime.parse(savedAt).toLocal().toString().substring(0, 16)}',
         ),
+        if (savedAt != null && generation != null && portrait?.value == null)
+          TextButton.icon(
+            onPressed: () => ref.read(portraitDownloadsProvider)((
+              profile: widget.profileId,
+              character: c.id,
+              savedAt: savedAt,
+              generation: generation,
+            )),
+            icon: const Icon(Icons.download_outlined),
+            label: const Text('Guardar retrato'),
+          ),
         if (failure != null)
           const Text(
             'No se pudo actualizar el expediente. Inténtalo de nuevo.',
@@ -178,20 +212,54 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 : 'Quitar expediente',
           ),
         ),
-        const SizedBox(height: 20),
-        Card(
-          child: Column(
-            children: [
-              _row('Estado', c.status),
-              _row('Especie', c.species),
-              _row('Tipo', c.type),
-              _row('Género', c.gender),
-              _row('Origen', c.origin),
-              _row('Última ubicación conocida', c.location),
-              _row('Episodios', '${c.episodes.length} participaciones'),
-            ],
+        if (firstName.isNotEmpty && validPublicCatalogQuery(firstName))
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => RelatedCharactersScreen(
+                  name: firstName,
+                  profileId: widget.profileId,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.travel_explore),
+            label: Text('Explorar personajes llamados $firstName'),
+          ),
+        if (widget.onCopilot != null)
+          TextButton.icon(
+            onPressed: widget.onCopilot,
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('Investigar con Copilot'),
+          ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => setState(() => expanded = !expanded),
+          icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+          label: Text(
+            expanded ? 'Ocultar ficha completa' : 'Ver ficha completa',
           ),
         ),
+        if (expanded) ...[
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                if (c.type.isNotEmpty) _row('Tipo', c.type),
+                _row('Género', displayGender(c.gender)),
+                _row('Última ubicación conocida', c.location),
+                _row('Episodios', '${c.episodes.length} participaciones'),
+                for (final episode in c.episodes)
+                  _row(
+                    'Episodio',
+                    Uri.tryParse(episode)?.pathSegments.lastOrNull ?? episode,
+                  ),
+                const ListTile(
+                  title: Text('Fuente: catálogo público Rick and Morty API'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
     if (Theme.of(context).platform == TargetPlatform.iOS) {
