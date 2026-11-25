@@ -138,14 +138,15 @@ class CloudComposer implements CompositionRepository, PublicModelRepository {
           throw StateError('Public read unavailable');
         }
         final names = rawNames.cast<String>();
-        if (names.toSet().length != names.length ||
-            names.any((n) => !query.names.contains(n))) {
+        if (!query.authorizes(intent, names)) {
           throw StateError('Invalid public read');
         }
         final characters = await _publicRead!(intent as String, names);
         if (_allowed?.call() != true ||
             characters == null ||
-            characters.length != names.length) {
+            !query.verifies(characters, {
+              for (final c in characters) c.name: c,
+            })) {
           throw StateError('Public facts unavailable');
         }
         final facts = CompositionInput.fromPublic(intent, characters);
@@ -219,9 +220,12 @@ class CloudComposer implements CompositionRepository, PublicModelRepository {
           response.finishReason == FinishReason.aborted) {
         return null;
       }
-      final plan = CompositionPlan.parse(response.text, _publicIntent!);
+      if (_publicIntent != query.intent) return null;
+      final plan = CompositionPlan.parse(response.text, query.intent);
       return plan == null ? null : PublicModelResult(_publicCharacters!, plan);
     } on GenkitException catch (error) {
+      throw _failure(error);
+    } on StateError catch (error) {
       throw _failure(error);
     } finally {
       _publicQuery = null;

@@ -1136,6 +1136,62 @@ void main() {
     },
   );
 
+  testWidgets('local fallback reflects removal and preserves source', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith(
+          (ref) async => routing.PreferenceLocal(),
+        ),
+        knownOfflineProvider.overrideWithValue(() async => true),
+      ],
+    );
+    addTearDown(container.dispose);
+    Widget screen(List<Character> characters) => UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        home: Scaffold(
+          body: CopilotScreen(
+            profileId: 1,
+            characters: characters,
+            onOpen: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(screen([routing.rick]));
+    await tester.enterText(find.byType(TextField).first, 'Busca a Rick');
+    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Sin conexión · Asistente por reglas'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('No hay coincidencias'), findsNothing);
+    await tester.pumpWidget(screen([]));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        'Sin conexión · Asistente por reglas · No hay coincidencias',
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(screen([]));
+    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No hay coincidencias'), findsOneWidget);
+    await tester.pumpWidget(screen([routing.rick]));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No hay coincidencias'), findsNothing);
+    expect(
+      find.textContaining(
+        'Sin conexión · Asistente por reglas · 1 coincidencia',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('local A2UI results open only a displayed character', (
     tester,
   ) async {

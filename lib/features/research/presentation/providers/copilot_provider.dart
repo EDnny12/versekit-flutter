@@ -33,6 +33,7 @@ abstract class CopilotState with _$CopilotState {
     @Default(false) bool publicResults,
     @Default(false) bool loading,
     String? summary,
+    String? localSearchSource,
     List<Character>? comparisonFirst,
     List<Character>? comparisonSecond,
     int? firstChoice,
@@ -90,6 +91,19 @@ class CopilotController extends _$CopilotController {
     );
   }
 
+  void _applyIntent(CopilotRequest request) {
+    final search =
+        request.intent == CopilotIntent.searchLocal ||
+        request.intent == CopilotIntent.searchPublic;
+    state = state.copyWith(
+      comparisonMode: !search,
+      nameSearchActive: search,
+      activeName: search ? request.name : '',
+      // Status applies to searches, including a broad local search only.
+      filter: search ? request.status : '',
+    );
+  }
+
   void search(String query, List<Character> characters) {
     _revision++;
     if (query.trim().isEmpty) {
@@ -108,6 +122,7 @@ class CopilotController extends _$CopilotController {
     state = state.copyWith(
       matches: matches,
       summary: null,
+      localSearchSource: 'Asistente por reglas',
       publicResults: false,
       loading: false,
       surfaceRevision: state.surfaceRevision + 1,
@@ -161,20 +176,17 @@ class CopilotController extends _$CopilotController {
       return;
     }
     if (projected != null && projected.names.length == 2) {
-      state = state.copyWith(
-        activeName: '',
-        nameSearchActive: false,
-        comparisonMode: true,
-        filter: '',
-      );
+      _applyIntent(const CopilotRequest(CopilotIntent.compare));
       await _submitPublicModel(projected, characters);
       return;
     }
     if (projected != null && !_nameOverridden) {
-      state = state.copyWith(
-        activeName: projected.names.single,
-        nameSearchActive: true,
-        comparisonMode: false,
+      _applyIntent(
+        CopilotRequest(
+          CopilotIntent.searchPublic,
+          name: projected.names.single,
+          status: state.filter,
+        ),
       );
       await _submitPublicModel(projected, characters, status: state.filter);
       return;
@@ -203,27 +215,9 @@ class CopilotController extends _$CopilotController {
       );
       return;
     }
-    if (request.intent == CopilotIntent.compare) {
-      request = CopilotRequest(
-        CopilotIntent.compare,
-        name: request.name,
-        secondName: request.secondName,
-      );
-      state = state.copyWith(
-        activeName: '',
-        nameSearchActive: false,
-        comparisonMode: true,
-        filter: '',
-      );
-    } else if (request.intent == CopilotIntent.searchPublic ||
-        request.intent == CopilotIntent.searchLocal) {
-      state = state.copyWith(
-        comparisonMode: false,
-        activeName: request.name,
-        filter: request.status,
-        nameSearchActive: true,
-      );
-    }
+    final overriddenName = state.activeName;
+    final overriddenFilter = state.filter;
+    _applyIntent(request);
     final currentMode = ref
         .read(intelligenceSettingsProvider(profileId))
         .value
@@ -266,24 +260,38 @@ class CopilotController extends _$CopilotController {
         if (revision == _revision) _generationActive = false;
         if (!allowed()) return;
         if (interpreted != null) {
+          final effective = interpreted.intent == CopilotIntent.searchLocal
+              ? CopilotRequest(
+                  interpreted.intent,
+                  name: _nameOverridden
+                      ? overriddenName.trim()
+                      : interpreted.name,
+                  status: _filterOverridden
+                      ? overriddenFilter
+                      : interpreted.status,
+                )
+              : interpreted;
+          if (effective.intent == CopilotIntent.searchLocal ||
+              effective.intent == CopilotIntent.readiness ||
+              effective.intent == CopilotIntent.compare) {
+            _applyIntent(effective);
+          }
           final search = capturedRef.read(searchSavedCharactersUseCaseProvider);
           if (interpreted.intent == CopilotIntent.searchLocal) {
             final matches = search.execute(
               characters,
-              _nameOverridden ? state.activeName.trim() : interpreted.name,
-              _filterOverridden ? state.filter : interpreted.status,
+              effective.name,
+              effective.status,
             );
             state = state.copyWith(
               loading: false,
-              activeName: _nameOverridden ? state.activeName : interpreted.name,
-              filter: _filterOverridden ? state.filter : interpreted.status,
-              nameSearchActive: true,
               matches: matches,
               publicResults: false,
               summary: null,
+              localSearchSource: capturedRef.read(localComposerProvider).label,
               surfaceRevision: state.surfaceRevision + 1,
               message:
-                  '${capturedRef.read(localComposerProvider).label} · Expedientes locales',
+                  '${capturedRef.read(localComposerProvider).label} · ${matches.isEmpty ? 'No hay coincidencias en tus expedientes. Prueba otro nombre o estado.' : 'Expedientes locales'}',
             );
             return;
           }
@@ -334,17 +342,21 @@ class CopilotController extends _$CopilotController {
         search(request.name, characters);
       } else {
         _revision++;
+        final matches = ref
+            .read(searchSavedCharactersUseCaseProvider)
+            .execute(characters, '', state.filter)
+            .take(20)
+            .toList();
         state = state.copyWith(
-          matches: ref
-              .read(searchSavedCharactersUseCaseProvider)
-              .execute(characters, '', state.filter)
-              .take(20)
-              .toList(),
+          matches: matches,
           summary: null,
+          localSearchSource: 'Asistente por reglas',
           publicResults: false,
           loading: false,
           surfaceRevision: state.surfaceRevision + 1,
-          message: 'Asistente por reglas · Expedientes locales · hasta 20 resultados.',
+          message: matches.isEmpty
+              ? 'Asistente por reglas · No hay coincidencias en tus expedientes. Prueba otro estado o explora el catálogo.'
+              : 'Asistente por reglas · Expedientes locales · hasta 20 resultados.',
         );
       }
       return;
@@ -404,7 +416,10 @@ class CopilotController extends _$CopilotController {
             matches: matches,
             publicResults: false,
             surfaceRevision: state.surfaceRevision + 1,
-            message: 'Asistente por reglas · Sin conexión · mostrando expedientes locales.',
+            localSearchSource: 'Sin conexión · Asistente por reglas',
+            message: matches.isEmpty
+                ? 'Sin conexión · Asistente por reglas · No hay coincidencias en tus expedientes. Prueba otro nombre o estado.'
+                : 'Sin conexión · Asistente por reglas · mostrando expedientes locales.',
           );
         }
         return;
@@ -456,7 +471,10 @@ class CopilotController extends _$CopilotController {
             matches: matches,
             publicResults: false,
             surfaceRevision: state.surfaceRevision + 1,
-            message: 'Asistente por reglas · Catálogo no disponible · mostrando expedientes locales.',
+            localSearchSource: 'Catálogo no disponible · Asistente por reglas',
+            message: matches.isEmpty
+                ? 'Catálogo no disponible · Asistente por reglas · No hay coincidencias en tus expedientes. Prueba otro nombre o estado.'
+                : 'Catálogo no disponible · Asistente por reglas · mostrando expedientes locales.',
           );
         } else {
           final matches = page.characters.take(20).toList();
@@ -467,7 +485,7 @@ class CopilotController extends _$CopilotController {
             summary: null,
             surfaceRevision: state.surfaceRevision + 1,
             message: matches.isEmpty
-                ? 'No hay coincidencias en el catálogo. Prueba otro nombre o estado.'
+                ? 'Asistente por reglas · API pública · No hay coincidencias en el catálogo. Prueba otro nombre o estado.'
                 : 'Asistente por reglas · API pública · primera página${page.hasNext ? " (hay más resultados)" : ""}.',
           );
         }
@@ -544,6 +562,7 @@ class CopilotController extends _$CopilotController {
           );
           this.search(query.names.single, characters);
           state = state.copyWith(
+            localSearchSource: '$fallbackReason · $label',
             message: state.matches!.isEmpty
                 ? '$fallbackReason · $label · No hay coincidencias en tus expedientes. Prueba otro nombre o estado.'
                 : '$fallbackReason · $label · Expedientes locales',
@@ -573,6 +592,7 @@ class CopilotController extends _$CopilotController {
         matches: matches,
         publicResults: false,
         summary: null,
+        localSearchSource: '$fallbackReason · Asistente por reglas',
         surfaceRevision: state.surfaceRevision + 1,
         message: matches.isEmpty
             ? '$fallbackReason · Asistente por reglas · No hay coincidencias en tus expedientes. Prueba otro nombre o estado.'
@@ -630,11 +650,7 @@ class CopilotController extends _$CopilotController {
         verified[name] = exact.single;
       }
       Future<List<Character>?> read(String intent, List<String> names) async {
-        if (!allowed() ||
-            (intent != 'search' && intent != 'compare') ||
-            names.length != (intent == 'search' ? 1 : 2) ||
-            names.toSet().length != names.length ||
-            names.any((name) => !verified.containsKey(name))) {
+        if (!allowed() || !query.authorizes(intent, names)) {
           return null;
         }
         return names.map((name) => verified[name]!).toList();
@@ -663,6 +679,10 @@ class CopilotController extends _$CopilotController {
         return;
       }
       final modelResult = result.result!;
+      if (!query.verifies(modelResult.characters, verified)) {
+        await fallback();
+        return;
+      }
       final matches = modelResult.characters
           .where(
             (c) =>
@@ -685,7 +705,7 @@ class CopilotController extends _$CopilotController {
         summary: summary,
         surfaceRevision: state.surfaceRevision + 1,
         message: matches.isEmpty
-            ? 'No hay coincidencias en el catálogo. Prueba otro nombre o estado.'
+            ? 'Gemini · nube · API pública · No hay coincidencias en el catálogo. Prueba otro nombre o estado.'
             : 'Gemini · nube · API pública',
       );
     } catch (_) {

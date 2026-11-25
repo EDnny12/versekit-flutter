@@ -101,6 +101,49 @@ class ModelLedCloud extends FakeCloud implements PublicModelRepository {
   }
 }
 
+class WrongToolCloud extends FakeCloud implements PublicModelRepository {
+  List<Character>? received;
+  @override
+  Future<PublicModelResult?> queryPublic(
+    PublicModelQuery query,
+    Future<List<Character>?> Function(String, List<String>) read,
+    bool Function() allowed,
+  ) async {
+    received = await read('search', [query.names.first]);
+    return received == null
+        ? null
+        : PublicModelResult(
+            received!,
+            const CompositionPlan(layout: 'list', reverse: false),
+          );
+  }
+}
+
+class MaliciousPublicCloud extends FakeCloud implements PublicModelRepository {
+  @override
+  Future<PublicModelResult?> queryPublic(
+    PublicModelQuery query,
+    Future<List<Character>?> Function(String, List<String>) read,
+    bool Function() allowed,
+  ) async => PublicModelResult([
+    rick,
+    morty.copyWith(id: rick.id),
+  ], const CompositionPlan(layout: 'list', reverse: false));
+}
+
+class SwitchingLocal extends FakeLocal {
+  CopilotRequest request = const CopilotRequest(
+    CopilotIntent.compare,
+    name: 'Rick',
+    secondName: 'Morty',
+  );
+  @override
+  Future<CopilotRequest?> interpret(
+    String prompt,
+    bool Function() allowed,
+  ) async => request;
+}
+
 class SinglePublicCloud extends FakeCloud implements PublicModelRepository {
   @override
   Future<PublicModelResult?> queryPublic(
@@ -1215,6 +1258,129 @@ void main() {
       container.read(copilotControllerProvider(1)).summary,
       contains('Morty'),
     );
+  });
+
+  test(
+    'native effective intent updates search and comparison controls',
+    () async {
+      final prefs = PreferenceLocal()
+        ..value = const IntelligencePreferences(mode: IntelligenceMode.local);
+      final local = SwitchingLocal();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => prefs),
+          localComposerProvider.overrideWith((ref) => local),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      await container.read(intelligenceSettingsProvider(1).future);
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      await controller.submit('solicitud uno', [rick, morty]);
+      var state = container.read(copilotControllerProvider(1));
+      expect(state.comparisonMode, isTrue);
+      expect(state.nameSearchActive, isFalse);
+      local.request = const CopilotRequest(
+        CopilotIntent.searchLocal,
+        name: 'Nobody',
+        status: 'dead',
+      );
+      await controller.submit('solicitud dos', [rick, morty]);
+      state = container.read(copilotControllerProvider(1));
+      expect(state.comparisonMode, isFalse);
+      expect(state.activeName, 'Nobody');
+      expect(state.filter, 'dead');
+      expect(
+        state.message,
+        contains('Modelo local de prueba · No hay coincidencias'),
+      );
+      local.request = const CopilotRequest(CopilotIntent.readiness);
+      await controller.submit('solicitud tres', [rick, morty]);
+      state = container.read(copilotControllerProvider(1));
+      expect(state.nameSearchActive, isFalse);
+      expect(state.comparisonMode, isTrue);
+      expect(state.filter, isEmpty);
+    },
+  );
+
+  test('comparison rejects wrong tool and unverified model result', () async {
+    final wrong = WrongToolCloud();
+    for (final cloud in [wrong, MaliciousPublicCloud()]) {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => PreferenceLocal(),
+          ),
+          cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
+          catalogRepositoryProvider.overrideWith((ref) => CountingCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => false),
+          publicConnectivityProvider.overrideWithValue(() async => true),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      await container.read(copilotControllerProvider(1).notifier).submit(
+        'En el catálogo público compara Rick Sanchez y Morty Smith',
+        [rick, morty],
+      );
+      final state = container.read(copilotControllerProvider(1));
+      expect(state.publicResults, isFalse);
+      expect(state.matches, [rick, morty]);
+      sub.close();
+      container.dispose();
+    }
+    expect(wrong.received, isNull);
+  });
+
+  test(
+    'offline local search gives reason and actionable empty result',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => PreferenceLocal(),
+          ),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      await container
+          .read(copilotControllerProvider(1).notifier)
+          .submit('Busca a Rick', []);
+      final message = container.read(copilotControllerProvider(1)).message;
+      expect(message, contains('Sin conexión · Asistente por reglas'));
+      expect(message, contains('No hay coincidencias'));
+      expect(message, contains('Prueba otro'));
+    },
+  );
+
+  test('catalog outage reports local empty result and cause', () async {
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => PreferenceLocal()),
+        catalogRepositoryProvider.overrideWith((ref) => OfflineCatalog()),
+        knownOfflineProvider.overrideWithValue(() async => false),
+      ],
+    );
+    final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+    addTearDown(() {
+      sub.close();
+      container.dispose();
+    });
+    await container
+        .read(copilotControllerProvider(1).notifier)
+        .submit('Busca a Rick', []);
+    final message = container.read(copilotControllerProvider(1)).message;
+    expect(message, contains('Catálogo no disponible · Asistente por reglas'));
+    expect(message, contains('No hay coincidencias'));
+    expect(message, contains('Prueba otro'));
   });
 
   test('archive listing honors selected status', () async {

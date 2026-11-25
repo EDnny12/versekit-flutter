@@ -8,6 +8,20 @@ class PublicModelQuery {
   final String text;
   final List<String> names;
 
+  String get intent => names.length == 2 ? 'compare' : 'search';
+
+  bool authorizes(String requestedIntent, List<String> requestedNames) =>
+      requestedIntent == intent &&
+      requestedNames.length == names.length &&
+      requestedNames.toSet().length == names.length &&
+      requestedNames.toSet().containsAll(names);
+
+  bool verifies(List<Character> characters, Map<String, Character> verified) =>
+      characters.length == names.length &&
+      characters.map((c) => c.id).toSet().length == names.length &&
+      characters.map((c) => c.name).toSet().length == names.length &&
+      characters.every((c) => names.contains(c.name) && verified[c.name] == c);
+
   static PublicModelQuery? project(String input) {
     if (input.length > 120 || containsPrivateIdentifier(input)) return null;
     var text = input

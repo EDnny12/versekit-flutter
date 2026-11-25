@@ -65,9 +65,32 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   Widget build(BuildContext context) {
     final model = ref.watch(copilotControllerProvider(widget.profileId));
     final currentIds = widget.characters.map((c) => c.id).toSet();
-    final matches = model.publicResults
+    final isLocalSearch =
+        !model.publicResults &&
+        model.nameSearchActive &&
+        model.matches != null &&
+        model.localSearchSource != null;
+    final matches = isLocalSearch
+        ? ref
+              .read(searchSavedCharactersUseCaseProvider)
+              .execute(widget.characters, model.activeName, model.filter)
+              .take(20)
+              .toList()
+        : model.publicResults
         ? model.matches
         : model.matches?.where((c) => currentIds.contains(c.id)).toList();
+    final membershipChanged =
+        isLocalSearch &&
+        (matches!
+                .map((c) => c.id)
+                .toSet()
+                .difference(model.matches!.map((c) => c.id).toSet())
+                .isNotEmpty ||
+            model.matches!
+                .map((c) => c.id)
+                .toSet()
+                .difference(matches.map((c) => c.id).toSet())
+                .isNotEmpty);
     var summary = model.summary;
     if (!model.publicResults && summary != null) {
       if (model.message.contains('Preparación')) {
@@ -164,12 +187,10 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
           ),
         const SizedBox(height: 20),
         Text(
-          !model.publicResults &&
-                  model.summary == null &&
-                  matches != null &&
-                  matches.isEmpty &&
-                  (model.matches?.isNotEmpty ?? false)
-              ? 'No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
+          membershipChanged
+              ? matches.isEmpty
+                    ? '${model.localSearchSource} · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
+                    : '${model.localSearchSource} · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.'
               : model.message,
         ),
         if (model.comparisonFirst != null &&
