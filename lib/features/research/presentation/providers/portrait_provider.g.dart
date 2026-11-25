@@ -89,11 +89,11 @@ final portraitDownloadsProvider = PortraitDownloadsProvider._();
 final class PortraitDownloadsProvider
     extends
         $FunctionalProvider<
-          Future<void> Function(PortraitKey),
-          Future<void> Function(PortraitKey),
-          Future<void> Function(PortraitKey)
+          Future<bool> Function(PortraitKey),
+          Future<bool> Function(PortraitKey),
+          Future<bool> Function(PortraitKey)
         >
-    with $Provider<Future<void> Function(PortraitKey)> {
+    with $Provider<Future<bool> Function(PortraitKey)> {
   PortraitDownloadsProvider._()
     : super(
         from: null,
@@ -110,24 +110,24 @@ final class PortraitDownloadsProvider
 
   @$internal
   @override
-  $ProviderElement<Future<void> Function(PortraitKey)> $createElement(
+  $ProviderElement<Future<bool> Function(PortraitKey)> $createElement(
     $ProviderPointer pointer,
   ) => $ProviderElement(pointer);
 
   @override
-  Future<void> Function(PortraitKey) create(Ref ref) {
+  Future<bool> Function(PortraitKey) create(Ref ref) {
     return portraitDownloads(ref);
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(Future<void> Function(PortraitKey) value) {
+  Override overrideWithValue(Future<bool> Function(PortraitKey) value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<Future<void> Function(PortraitKey)>(
+      providerOverride: $SyncValueProvider<Future<bool> Function(PortraitKey)>(
         value,
       ),
     );
   }
 }
 
-String _$portraitDownloadsHash() => r'609d9111c6476b42a972d0f7434683efbff790e4';
+String _$portraitDownloadsHash() => r'7069abf0c237e849963eb73e85c5c4580848b4a9';

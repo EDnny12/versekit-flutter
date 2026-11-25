@@ -34,7 +34,24 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     final saved = ref.watch(
       researchControllerProvider.select((s) => s.value?.saved ?? const []),
     );
-    Widget tile(Character c) => characterTile(context, c, saved, widget.onOpen);
+    Widget tile(Character c) {
+      final dossier = saved.firstWhere((d) => d.character.id == c.id);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          characterTile(context, c, saved, widget.onOpen),
+          Padding(
+            padding: const EdgeInsets.only(left: 16, bottom: 6),
+            child: Text(
+              dossier.hasPortrait
+                  ? 'Texto y retrato sin conexión'
+                  : 'Texto sin conexión · retrato pendiente',
+            ),
+          ),
+        ],
+      );
+    }
+
     final filtered = saved
         .where(
           (e) => e.character.name.toLowerCase().contains(
@@ -72,7 +89,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
         ),
         const SizedBox(height: 16),
         Text(
-          '${saved.length} ${saved.length == 1 ? 'ficha guardada' : 'fichas guardadas'} en este dispositivo. El texto está disponible sin conexión; algunos retratos pueden estar pendientes.',
+          '${saved.length} ${saved.length == 1 ? 'ficha guardada' : 'fichas guardadas'} en este dispositivo. Texto disponible sin conexión · ${saved.where((d) => d.hasPortrait).length} con retrato guardado.',
         ),
         const SizedBox(height: 16),
         ResearchSearchField(

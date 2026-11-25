@@ -182,17 +182,20 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       character: c,
       profileId: id,
       onCopilot: () => _openCopilot(subject: c),
+      onOpenRelated: _open,
     );
     final PageRoute<void> route =
         Theme.of(context).platform == TargetPlatform.iOS
         ? cupertino.CupertinoPageRoute<void>(builder: builder)
         : MaterialPageRoute<void>(builder: builder);
+    final previousRoute = _detailRoute;
+    final previousId = _detailId;
     _detailRoute = route;
     _detailId = c.id;
     await Navigator.of(context).push(route);
     if (identical(_detailRoute, route)) {
-      _detailRoute = null;
-      _detailId = null;
+      _detailRoute = previousRoute?.isActive == true ? previousRoute : null;
+      _detailId = _detailRoute == null ? null : previousId;
     }
   }
 

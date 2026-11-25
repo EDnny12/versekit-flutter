@@ -53,6 +53,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final connection = ref.watch(publicConnectionProvider);
     final phone = state?.profile?.phone ?? '';
     final entries = saved.take(10).toList();
+    final portraits = saved.where((d) => d.hasPortrait).length;
     final lastSaved = saved
         .where((item) => item.character.id == state?.profile?.lastId)
         .firstOrNull;
@@ -73,6 +74,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         Text(
           '${saved.length} ${saved.length == 1 ? 'expediente' : 'expedientes'} · ${phone.length >= 4 ? maskPhone(phone) : 'Espacio local'}',
         ),
+        if (saved.isNotEmpty)
+          Text(
+            '${saved.length} con texto sin conexión · $portraits con retrato guardado',
+          ),
         Text(switch (connection) {
           ConnectivityState.offline => 'Sin conexión',
           ConnectivityState.confirmed => 'Conexión confirmada',
@@ -111,11 +116,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           AtlasMap(
             characters: entries.map((e) => e.character).toList(),
             selectedId: selectedId,
+            portraitReadyIds: entries
+                .where((d) => d.hasPortrait)
+                .map((d) => d.character.id)
+                .toSet(),
             onOpen: (character) {
               setState(() => selectedId = character.id);
               widget.onOpen(character);
             },
           ),
+          if (saved.length > entries.length)
+            Text('Se muestran ${entries.length} de ${saved.length}'),
           Text(
             'Líneas: personajes guardados en tu archivo.',
             style: Theme.of(context).textTheme.bodySmall,
@@ -146,10 +157,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ),
             )
           else
-            TextButton.icon(
-              onPressed: widget.onContinue,
-              icon: const Icon(Icons.history),
-              label: const Text('Continuar última ficha'),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.history),
+                title: Text(
+                  state?.profile?.lastName ?? 'Continuar última ficha',
+                ),
+                subtitle: const Text('Ficha no guardada · requiere conexión'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: widget.onContinue,
+              ),
             ),
         ],
       ],

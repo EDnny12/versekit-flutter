@@ -94,8 +94,11 @@ class LocalDataSource {
     final db = await factory.openDatabase(
       filename,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 4) {
+            await db.execute('ALTER TABLE profiles ADD COLUMN last_name TEXT');
+          }
           if (oldVersion < 2) await _createIntelligencePreferences(db);
           if (oldVersion < 3) {
             await db.execute('ALTER TABLE dossiers ADD COLUMN portrait BLOB');
@@ -109,7 +112,7 @@ class LocalDataSource {
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, version) async {
           await db.execute(
-            'CREATE TABLE profiles (id INTEGER PRIMARY KEY, phone TEXT NOT NULL UNIQUE, query TEXT NOT NULL DEFAULT "", status TEXT NOT NULL DEFAULT "", last_id INTEGER)',
+            'CREATE TABLE profiles (id INTEGER PRIMARY KEY, phone TEXT NOT NULL UNIQUE, query TEXT NOT NULL DEFAULT "", status TEXT NOT NULL DEFAULT "", last_id INTEGER, last_name TEXT)',
           );
           await db.execute(
             'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)',
@@ -186,11 +189,13 @@ class LocalDataSource {
     String? query,
     String? status,
     int? lastId,
+    String? lastName,
   }) async {
     final values = <String, Object?>{
       'query': ?query,
       'status': ?status,
       'last_id': ?lastId,
+      if (lastId != null) 'last_name': lastName,
     };
     if (values.isNotEmpty) {
       await db.update(
@@ -202,14 +207,20 @@ class LocalDataSource {
     }
   }
 
-  Future<List<({CharacterDto character, String savedAt, int? generation})>>
+  Future<
+    List<
+      ({
+        CharacterDto character,
+        String savedAt,
+        int? generation,
+        bool hasPortrait,
+      })
+    >
+  >
   dossiers(int profile) async {
-    final rows = await db.query(
-      'dossiers',
-      columns: ['snapshot', 'saved_at', 'generation'],
-      where: 'profile_id = ?',
-      whereArgs: [profile],
-      orderBy: 'saved_at DESC',
+    final rows = await db.rawQuery(
+      'SELECT snapshot, saved_at, generation, portrait IS NOT NULL AS has_portrait FROM dossiers WHERE profile_id = ? ORDER BY saved_at DESC',
+      [profile],
     );
     return rows
         .map(
@@ -219,6 +230,7 @@ class LocalDataSource {
             ),
             savedAt: r['saved_at'] as String,
             generation: r['generation'] as int?,
+            hasPortrait: r['has_portrait'] == 1,
           ),
         )
         .toList();

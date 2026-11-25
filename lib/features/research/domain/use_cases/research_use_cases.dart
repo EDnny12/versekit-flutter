@@ -57,8 +57,14 @@ class SaveContext {
     String? query,
     String? status,
     int? lastId,
-  }) =>
-      repository.context(profile, query: query, status: status, lastId: lastId);
+    String? lastName,
+  }) => repository.context(
+    profile,
+    query: query,
+    status: status,
+    lastId: lastId,
+    lastName: lastName,
+  );
 }
 
 class GetDossiers {

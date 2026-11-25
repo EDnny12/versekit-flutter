@@ -13,9 +13,11 @@ class AtlasMap extends StatefulWidget {
     required this.characters,
     required this.onOpen,
     this.selectedId,
+    this.portraitReadyIds = const {},
   });
   final List<Character> characters;
   final int? selectedId;
+  final Set<int> portraitReadyIds;
   final void Function(Character) onOpen;
   @override
   State<AtlasMap> createState() => _AtlasMapState();
@@ -46,7 +48,10 @@ class _AtlasMapState extends State<AtlasMap> {
   void zoom(double factor) {
     final view = viewport;
     if (view == null) return;
-    final current = transform.value.getMaxScaleOnAxis();
+    final current = math.sqrt(
+      math.pow(transform.value.storage[0], 2) +
+          math.pow(transform.value.storage[1], 2),
+    );
     final next = (current * factor).clamp(.7, 2.5);
     final ratio = next / current;
     final center = Offset(view.width / 2, view.height / 2);
@@ -136,6 +141,9 @@ class _AtlasMapState extends State<AtlasMap> {
                             width: 110,
                             child: _Node(
                               character: widget.characters[i],
+                              portraitReady: widget.portraitReadyIds.contains(
+                                widget.characters[i].id,
+                              ),
                               selected:
                                   widget.characters[i].id == widget.selectedId,
                               onTap: () => widget.onOpen(widget.characters[i]),
@@ -180,15 +188,21 @@ class _Node extends StatelessWidget {
     required this.character,
     required this.onTap,
     required this.selected,
+    required this.portraitReady,
   });
   final Character character;
   final VoidCallback onTap;
   final bool selected;
+  final bool portraitReady;
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true,
+    excludeSemantics: true,
     selected: selected,
     button: true,
-    label: 'Abrir ${character.name}, expediente guardado',
+    onTap: onTap,
+    label:
+        'Abrir ${character.name}, texto sin conexión, ${portraitReady ? 'retrato guardado' : 'retrato pendiente'}',
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
@@ -224,6 +238,10 @@ class _Node extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 5),
+            Text(
+              portraitReady ? 'Retrato offline' : 'Retrato pendiente',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
             Text(
               character.name,
               textAlign: TextAlign.center,

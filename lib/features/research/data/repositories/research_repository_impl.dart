@@ -239,6 +239,7 @@ class LocalRepositoryImpl
     query: row['query'] as String,
     status: row['status'] as String,
     lastId: row['last_id'] as int?,
+    lastName: row['last_name'] as String?,
   );
   @override
   Future<Either<Failure, Profile?>> activeProfile() => _map(() async {
@@ -256,8 +257,15 @@ class LocalRepositoryImpl
     String? query,
     String? status,
     int? lastId,
+    String? lastName,
   }) => _map(
-    () => source.context(profile, query: query, status: status, lastId: lastId),
+    () => source.context(
+      profile,
+      query: query,
+      status: status,
+      lastId: lastId,
+      lastName: lastName,
+    ),
   );
   @override
   Future<Either<Failure, List<Dossier>>> dossiers(int profile) => _map(
@@ -267,6 +275,7 @@ class LocalRepositoryImpl
             character: d.character.toEntity(),
             savedAt: d.savedAt,
             generation: d.generation,
+            hasPortrait: d.hasPortrait,
           ),
         )
         .toList(),

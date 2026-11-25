@@ -56,6 +56,7 @@ void main() {
       compatible: false,
     ),
     (platform: TargetPlatform.iOS, status: 'ineligible', compatible: false),
+    (platform: TargetPlatform.iOS, status: 'unavailable', compatible: false),
     (platform: TargetPlatform.android, status: 'available', compatible: true),
   ]) {
     testWidgets('settings respect local availability: $scenario', (

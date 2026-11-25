@@ -23,9 +23,9 @@ El APK se distribuye aparte del código Git. Al recompilar, Flutter escribe `bui
 1. En **Explorar**, busca `Rick`, aplica un filtro si lo necesitas y abre una ficha. El regreso conserva tu lugar.
 2. Guarda el expediente y vuelve a **Atlas**. Toca su retrato para abrir la ficha o usa los controles para acercar, alejar y centrar el mapa. Las líneas señalan los personajes que pertenecen a tu colección.
 3. En **Archivo**, busca, ordena o filtra todos los guardados. Puedes consultar y quitar expedientes en modo avión después de cerrar y reabrir VerseKit.
-4. Abre **Copilot** desde la cabecera o una ficha para investigar en ese contexto. Abre **Perfil** desde la cabecera para cambiar de investigador o ajustar cómo responde Copilot.
+4. Abre **Copilot** desde una ficha para consultar los episodios de ese personaje. Puedes quitar el personaje y seguir con una búsqueda general. Abre **Perfil** desde la cabecera para cambiar de investigador o ajustar cómo responde Copilot.
 
-El catálogo público usa HTTPS. Atlas y Archivo comparten la colección SQLite por investigador, con su propia sesión y última investigación. `cached_network_image_ce` guarda en caché los retratos del catálogo. Al guardar un expediente, una copia del retrato puede quedar junto a la ficha para consultarla sin conexión tras reiniciar. Si un retrato queda pendiente, el expediente conserva sus datos.
+El catálogo público usa HTTPS. Atlas y Archivo comparten la colección SQLite por investigador. El atlas recuerda por nombre la última ficha abierta, aunque todavía no se haya guardado. `cached_network_image_ce` guarda en caché los retratos del catálogo. Atlas y Archivo indican qué expedientes tienen una copia del retrato guardada en el dispositivo. Si un retrato queda pendiente, la ficha conserva sus datos y permite volver a intentar la descarga.
 
 El explorador carga páginas al acercarse al final de la lista. Si falla una página adicional, muestra un reintento y conserva los resultados que ya se podían leer. En iOS, la navegación usa Liquid Glass con el diseño iOS 27 y un encabezado difuminado. La reducción de transparencia usa una superficie opaca. En Android, los controles compatibles aplican Material 3 Expressive.
 

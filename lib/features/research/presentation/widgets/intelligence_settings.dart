@@ -16,7 +16,7 @@ class IntelligenceSettings extends ConsumerWidget {
     final connection = ref.watch(publicConnectionProvider);
     final configured = ref.watch(cloudConfiguredProvider);
     final status = ref.watch(localModelStatusProvider).value;
-    final incompatible = _incompatible(context, status);
+    final incompatible = _incompatible(status);
     return settings.when(
       loading: () => const ListTile(title: Text('Cargando preferencias…')),
       error: (_, _) => ListTile(
@@ -49,7 +49,7 @@ class IntelligenceSettings extends ConsumerWidget {
                   .watch(intelligenceSettingsProvider(profileId))
                   .value;
               final status = ref.watch(localModelStatusProvider).value;
-              final incompatible = _incompatible(context, status);
+              final incompatible = _incompatible(status);
               final showLocal = status != null && !incompatible;
               if (current == null) {
                 return SafeArea(
@@ -136,10 +136,8 @@ class IntelligenceSettings extends ConsumerWidget {
     );
   }
 
-  static bool _incompatible(BuildContext context, String? status) =>
-      status == 'ineligible' ||
-      (Theme.of(context).platform == TargetPlatform.android &&
-          status == 'unavailable');
+  static bool _incompatible(String? status) =>
+      status == 'ineligible' || status == 'unavailable';
 
   static String _modeLabel(IntelligenceMode mode) => switch (mode) {
     IntelligenceMode.automatic => 'Automático',

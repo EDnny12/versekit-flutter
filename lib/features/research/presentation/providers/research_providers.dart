@@ -102,6 +102,8 @@ class ResearchController extends _$ResearchController {
   int _criteriaRevision = 0;
   int _effectEpoch = 0;
   int _contextRevision = 0;
+  int _openSerial = 0;
+  Future<void> _openWrites = Future.value();
 
   int get effectEpoch => _effectEpoch;
 
@@ -420,36 +422,71 @@ class ResearchController extends _$ResearchController {
     }
   }
 
-  Future<void> recordOpen(Character character) async {
+  Future<void> recordOpen(Character character) {
     final capturedRef = ref, revision = _revision;
     final current = state.value;
-    if (current?.profile == null || current!.signingOut) return;
+    if (current?.profile == null || current!.signingOut) return Future.value();
     final profile = current.profile!;
-    var obsolete = false;
-    final removeDispose = capturedRef.onDispose(() => obsolete = true);
-    try {
-      final saveContext = await capturedRef.read(
-        saveContextUseCaseProvider.future,
-      );
-      if (obsolete || !capturedRef.mounted || revision != _revision) return;
-      final result = await saveContext.execute(
-        profile.id,
-        lastId: character.id,
-      );
-      if (obsolete ||
-          !capturedRef.mounted ||
+    final serial = ++_openSerial;
+    final work = _openWrites.then((_) async {
+      if (!capturedRef.mounted ||
           revision != _revision ||
           state.value?.profile?.id != profile.id) {
         return;
       }
+      final saveContext = await capturedRef.read(
+        saveContextUseCaseProvider.future,
+      );
+      if (!capturedRef.mounted ||
+          revision != _revision ||
+          state.value?.profile?.id != profile.id) {
+        return;
+      }
+      final result = await saveContext.execute(
+        profile.id,
+        lastId: character.id,
+        lastName: character.name,
+      );
       result.fold((f) => throw f, (_) {});
+      if (!capturedRef.mounted ||
+          revision != _revision ||
+          serial != _openSerial ||
+          state.value?.profile?.id != profile.id) {
+        return;
+      }
       final now = state.value!;
       state = AsyncData(
-        now.copyWith(profile: now.profile!.copyWith(lastId: character.id)),
+        now.copyWith(
+          profile: now.profile!.copyWith(
+            lastId: character.id,
+            lastName: character.name,
+          ),
+        ),
       );
-    } finally {
-      removeDispose();
-    }
+    });
+    _openWrites = work.catchError((Object _) {});
+    return work;
+  }
+
+  void markPortraitReady(
+    int profile,
+    int character,
+    String savedAt,
+    int generation,
+  ) {
+    final current = state.value;
+    if (current?.profile?.id != profile) return;
+    final updated = current!.saved
+        .map(
+          (dossier) =>
+              dossier.character.id == character &&
+                  dossier.savedAt == savedAt &&
+                  dossier.generation == generation
+              ? dossier.copyWith(hasPortrait: true)
+              : dossier,
+        )
+        .toList();
+    state = AsyncData(current.copyWith(saved: updated));
   }
 
   Future<void> refreshSaved(int id) async {

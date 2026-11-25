@@ -63,6 +63,9 @@ void main() {
         var source = await LocalDataSource.openAt(filename, databaseFactoryFfi);
         expect((await source.dossiers(1)).single.character.name, 'Rick');
         expect((await source.portrait(1, 1))?.bytes, isNull);
+        expect((await source.dossiers(1)).single.hasPortrait, isFalse);
+        await source.signIn('one');
+        await source.context(1, lastId: 99, lastName: 'Unsaved Rick');
         final oldGeneration = (await source.portraitGeneration(1, 1))!;
         await source.remove(1, 1);
         await source.save(1, dto);
@@ -79,6 +82,10 @@ void main() {
         await source.db.close();
         source = await LocalDataSource.openAt(filename, databaseFactoryFfi);
         expect((await source.portrait(1, 1))?.bytes, bytes);
+        expect((await source.dossiers(1)).single.hasPortrait, isTrue);
+        expect((await source.dossiers(2)).single.hasPortrait, isFalse);
+        expect((await source.activeProfile())?['last_id'], 99);
+        expect((await source.activeProfile())?['last_name'], 'Unsaved Rick');
         await source.remove(1, 1);
         expect(await source.portrait(1, 1), isNull);
         await source.db.close();

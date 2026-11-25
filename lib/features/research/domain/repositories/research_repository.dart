@@ -22,6 +22,7 @@ abstract interface class LocalRepository {
     String? query,
     String? status,
     int? lastId,
+    String? lastName,
   });
   Future<Either<Failure, List<Dossier>>> dossiers(int profile);
   Future<Either<Failure, Dossier>> save(int profile, Character character);

@@ -12,6 +12,7 @@ abstract class Profile with _$Profile {
     @Default('') String query,
     @Default('') String status,
     int? lastId,
+    String? lastName,
   }) = _Profile;
 }
 
@@ -21,6 +22,7 @@ abstract class Dossier with _$Dossier {
     required Character character,
     required String savedAt,
     int? generation,
+    @Default(false) bool hasPortrait,
   }) = _Dossier;
 }
 

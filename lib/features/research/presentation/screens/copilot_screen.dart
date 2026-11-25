@@ -32,10 +32,46 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   final input = TextEditingController();
   bool contextRemoved = false;
   bool showSubjectFacts = false;
+  bool contextChanging = false;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.subject != null) {
+      contextChanging = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(copilotControllerProvider(widget.profileId).notifier).cancel();
+        ref.invalidate(copilotControllerProvider(widget.profileId));
+        setState(() => contextChanging = false);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant CopilotScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.subject != widget.subject ||
+        oldWidget.contextLabel != widget.contextLabel ||
+        oldWidget.profileId != widget.profileId) {
+      contextChanging = true;
+      contextRemoved = false;
+      showSubjectFacts = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref
+            .read(copilotControllerProvider(oldWidget.profileId).notifier)
+            .cancel();
+        ref.invalidate(copilotControllerProvider(oldWidget.profileId));
+        if (oldWidget.profileId != widget.profileId) {
+          ref
+              .read(copilotControllerProvider(widget.profileId).notifier)
+              .cancel();
+          ref.invalidate(copilotControllerProvider(widget.profileId));
+        }
+        setState(() => contextChanging = false);
+      });
+    }
   }
 
   @override
@@ -60,9 +96,26 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
     super.dispose();
   }
 
-  void search() => ref
-      .read(copilotControllerProvider(widget.profileId).notifier)
-      .submit(input.text, widget.characters);
+  void search() {
+    final controller = ref.read(
+      copilotControllerProvider(widget.profileId).notifier,
+    );
+    final normalized = input.text.toLowerCase().trim().replaceAll('é', 'e');
+    if (!contextRemoved &&
+        widget.subject != null &&
+        RegExp(r'^[¿? ]*(resume este personaje|resumen del personaje)[?.! ]*$')
+            .hasMatch(normalized)) {
+      controller.subjectSummary(widget.subject!);
+    } else if (!contextRemoved &&
+        widget.subject != null &&
+        RegExp(
+          r'^[¿? ]*(en que episodios aparece|muestrame sus episodios)[?.! ]*$',
+        ).hasMatch(normalized.replaceAll('é', 'e').replaceAll('á', 'a'))) {
+      controller.subjectEpisodes(widget.subject!);
+    } else {
+      controller.submit(input.text, widget.characters);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -156,6 +209,15 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
             ),
           ),
         if (!contextRemoved && widget.subject != null) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              label: const Text('¿En qué episodios aparece?'),
+              onPressed: () => ref
+                  .read(copilotControllerProvider(widget.profileId).notifier)
+                  .subjectEpisodes(widget.subject!),
+            ),
+          ),
           Card(
             child: Column(
               children: [
@@ -243,7 +305,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
           ),
         const SizedBox(height: 12),
         FilledButton.icon(
-          onPressed: model.loading ? null : search,
+          onPressed: model.loading || contextChanging ? null : search,
           icon: const Icon(Icons.search),
           label: const Text('Preguntar a Copilot'),
         ),
@@ -256,13 +318,16 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
           ),
         const SizedBox(height: 20),
         Text(
-          membershipChanged
+          contextChanging
+              ? 'Actualizando contexto…'
+              : membershipChanged
               ? matches.isEmpty
                     ? '${model.localSearchSource} · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
                     : '${model.localSearchSource} · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.'
               : model.message,
         ),
-        if (model.comparisonFirst != null &&
+        if (!contextChanging &&
+            model.comparisonFirst != null &&
             model.comparisonSecond != null) ...[
           const SizedBox(height: 12),
           for (final first in [true, false])
@@ -318,7 +383,9 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
             child: const Text('Comparar seleccionados'),
           ),
         ],
-        if (matches != null && (matches.isNotEmpty || summary != null))
+        if (!contextChanging &&
+            matches != null &&
+            (matches.isNotEmpty || summary != null))
           LocalResultSurface(
             summary: summary,
             key: ValueKey(

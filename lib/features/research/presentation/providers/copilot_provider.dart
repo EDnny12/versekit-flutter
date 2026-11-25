@@ -48,9 +48,7 @@ abstract class CopilotState with _$CopilotState {
 class CopilotController extends _$CopilotController {
   bool get _localUnavailable {
     final status = ref.read(localModelStatusProvider).value;
-    return status == 'ineligible' ||
-        (defaultTargetPlatform == TargetPlatform.android &&
-            status == 'unavailable');
+    return status == 'ineligible' || status == 'unavailable';
   }
 
   int _revision = 0;
@@ -138,6 +136,72 @@ class CopilotController extends _$CopilotController {
       message: matches.isEmpty
           ? 'Asistente por reglas · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
           : 'Asistente por reglas · ${matches.length} coincidencias en tus expedientes locales.',
+    );
+  }
+
+  void subjectSummary(Character subject) {
+    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    _generationActive = false;
+    _revision++;
+    state = state.copyWith(
+      loading: false,
+      matches: const [],
+      publicResults: false,
+      nameSearchActive: false,
+      comparisonMode: false,
+      localSearchSource: null,
+      comparisonFirst: null,
+      comparisonSecond: null,
+      firstChoice: null,
+      secondChoice: null,
+      summary:
+          '${subject.name}: ${subject.status} · ${subject.species}. Origen: ${subject.origin}. Ubicación: ${subject.location}.',
+      surfaceRevision: state.surfaceRevision + 1,
+      message: 'Asistente por reglas · Resumen · Ficha seleccionada',
+    );
+  }
+
+  void subjectEpisodes(Character subject) {
+    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    _generationActive = false;
+    _revision++;
+    final episodes =
+        subject.episodes
+            .map((value) {
+              final uri = Uri.tryParse(value);
+              if (uri == null ||
+                  uri.scheme != 'https' ||
+                  uri.host != 'rickandmortyapi.com' ||
+                  uri.hasQuery ||
+                  uri.hasFragment ||
+                  uri.pathSegments.length != 3 ||
+                  uri.pathSegments[0] != 'api' ||
+                  uri.pathSegments[1] != 'episode') {
+                return null;
+              }
+              final number = int.tryParse(uri.pathSegments[2]);
+              return number != null && number > 0 ? number : null;
+            })
+            .whereType<int>()
+            .toSet()
+            .toList()
+          ..sort();
+    state = state.copyWith(
+      loading: false,
+      matches: const [],
+      publicResults: false,
+      nameSearchActive: false,
+      comparisonMode: false,
+      localSearchSource: null,
+      comparisonFirst: null,
+      comparisonSecond: null,
+      firstChoice: null,
+      secondChoice: null,
+      summary: episodes.isEmpty
+          ? '${subject.name}: no hay episodios verificables en esta ficha.'
+          : '${subject.name} aparece en los episodios registrados en el catálogo, números: ${episodes.join(', ')}.',
+      surfaceRevision: state.surfaceRevision + 1,
+      message: 'Asistente por reglas · Episodios · Ficha seleccionada',
     );
   }
 

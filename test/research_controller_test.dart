@@ -55,6 +55,7 @@ class FakeLocal implements LocalRepository {
     String? query,
     String? status,
     int? lastId,
+    String? lastName,
   }) async =>
       pendingContext == null ? const Right(null) : pendingContext!.future;
   @override
@@ -153,7 +154,110 @@ class DelayedAppendCatalog implements CatalogRepository {
   }
 }
 
+class PortraitStateLocal extends FakeLocal {
+  @override
+  Future<Either<Failure, List<Dossier>>> dossiers(int profile) async =>
+      const Right([
+        Dossier(character: character, savedAt: 'saved', generation: 2),
+      ]);
+}
+
+class OrderedContextLocal extends FakeLocal {
+  final writes = <(int?, String?)>[];
+  final first = Completer<Either<Failure, void>>();
+  @override
+  Future<Either<Failure, void>> context(
+    int profile, {
+    String? query,
+    String? status,
+    int? lastId,
+    String? lastName,
+  }) async {
+    if (lastId == null) return const Right(null);
+    writes.add((lastId, lastName));
+    if (writes.length == 1) return first.future;
+    return const Right(null);
+  }
+}
+
 void main() {
+  test(
+    'portrait readiness updates only the matching save generation',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => PortraitStateLocal(),
+          ),
+          catalogRepositoryProvider.overrideWith((ref) => FakeCatalog()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        researchControllerProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      await container.read(researchControllerProvider.future);
+      final controller = container.read(researchControllerProvider.notifier);
+      controller.markPortraitReady(1, 1, 'saved', 1);
+      expect(
+        container
+            .read(researchControllerProvider)
+            .value!
+            .saved
+            .single
+            .hasPortrait,
+        isFalse,
+      );
+      controller.markPortraitReady(1, 1, 'saved', 2);
+      expect(
+        container
+            .read(researchControllerProvider)
+            .value!
+            .saved
+            .single
+            .hasPortrait,
+        isTrue,
+      );
+    },
+  );
+
+  test('last opened ID and name are serialized in open order', () async {
+    final local = OrderedContextLocal();
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => local),
+        catalogRepositoryProvider.overrideWith((ref) => FakeCatalog()),
+      ],
+    );
+    addTearDown(container.dispose);
+    final subscription = container.listen(
+      researchControllerProvider,
+      (_, _) {},
+    );
+    addTearDown(subscription.close);
+    await container.read(researchControllerProvider.future);
+    final controller = container.read(researchControllerProvider.notifier);
+    final first = controller.recordOpen(character);
+    final second = controller.recordOpen(
+      character.copyWith(id: 2, name: 'Morty'),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(local.writes, [(1, 'Rick')]);
+    local.first.complete(const Right(null));
+    await Future.wait([first, second]);
+    expect(local.writes, [(1, 'Rick'), (2, 'Morty')]);
+    expect(
+      container.read(researchControllerProvider).value!.profile!.lastName,
+      'Morty',
+    );
+    expect(
+      container.read(researchControllerProvider).value!.profile!.lastId,
+      2,
+    );
+  });
+
   for (final retryFinishesFirst in [true, false]) {
     test(
       'context retry survives append (retry first: $retryFinishesFirst)',

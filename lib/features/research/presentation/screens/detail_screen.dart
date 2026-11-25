@@ -20,16 +20,41 @@ class DetailScreen extends ConsumerStatefulWidget {
     required this.character,
     required this.profileId,
     this.onCopilot,
+    this.onOpenRelated,
   });
   final Character character;
   final int profileId;
   final VoidCallback? onCopilot;
+  final void Function(Character)? onOpenRelated;
   @override
   ConsumerState<DetailScreen> createState() => _DetailScreenState();
 }
 
 class _DetailScreenState extends ConsumerState<DetailScreen> {
   bool expanded = false;
+  bool portraitRetrying = false;
+  bool portraitRetryFailed = false;
+
+  Future<void> _retryPortrait(PortraitKey key) async {
+    setState(() {
+      portraitRetrying = true;
+      portraitRetryFailed = false;
+    });
+    final saved = await ref.read(portraitDownloadsProvider)(key);
+    if (!mounted) return;
+    final state = ref.read(researchControllerProvider).value;
+    final current = state?.profile?.id == key.profile
+        ? state?.saved.where((d) => d.character.id == key.character).firstOrNull
+        : null;
+    setState(() {
+      portraitRetrying = false;
+      portraitRetryFailed =
+          current?.savedAt == key.savedAt &&
+          current?.generation == key.generation &&
+          !saved;
+    });
+  }
+
   Future<void> _toggle() async {
     final controller = ref.read(researchControllerProvider.notifier);
     final epoch = controller.effectEpoch;
@@ -183,14 +208,22 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         ),
         if (savedAt != null && generation != null && portrait?.value == null)
           TextButton.icon(
-            onPressed: () => ref.read(portraitDownloadsProvider)((
-              profile: widget.profileId,
-              character: c.id,
-              savedAt: savedAt,
-              generation: generation,
-            )),
+            onPressed: portraitRetrying
+                ? null
+                : () => _retryPortrait((
+                    profile: widget.profileId,
+                    character: c.id,
+                    savedAt: savedAt,
+                    generation: generation,
+                  )),
             icon: const Icon(Icons.download_outlined),
-            label: const Text('Guardar retrato'),
+            label: Text(
+              portraitRetrying ? 'Guardando retrato…' : 'Guardar retrato',
+            ),
+          ),
+        if (portraitRetryFailed && savedAt != null && portrait?.value == null)
+          const Text(
+            'No se pudo guardar el retrato. Comprueba la conexión y vuelve a intentarlo.',
           ),
         if (failure != null)
           const Text(
@@ -212,13 +245,16 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 : 'Quitar expediente',
           ),
         ),
-        if (firstName.isNotEmpty && validPublicCatalogQuery(firstName))
+        if (widget.onOpenRelated != null &&
+            firstName.isNotEmpty &&
+            validPublicCatalogQuery(firstName))
           TextButton.icon(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => RelatedCharactersScreen(
                   name: firstName,
                   profileId: widget.profileId,
+                  onOpen: widget.onOpenRelated!,
                 ),
               ),
             ),

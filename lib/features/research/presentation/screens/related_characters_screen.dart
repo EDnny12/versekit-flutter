@@ -5,16 +5,17 @@ import '../../domain/entities/character.dart';
 import '../../domain/entities/research_models.dart';
 import '../providers/research_providers.dart';
 import '../widgets/research_content.dart';
-import 'detail_screen.dart';
 
 class RelatedCharactersScreen extends ConsumerStatefulWidget {
   const RelatedCharactersScreen({
     super.key,
     required this.name,
     required this.profileId,
+    required this.onOpen,
   });
   final String name;
   final int profileId;
+  final void Function(Character) onOpen;
 
   @override
   ConsumerState<RelatedCharactersScreen> createState() =>
@@ -86,18 +87,12 @@ class _RelatedCharactersScreenState
                 characterTile(context, character, state?.saved ?? const [], (
                   c,
                 ) {
-                  if (ref.read(researchControllerProvider).value?.profile?.id !=
-                      widget.profileId) {
+                  if (!ref
+                      .read(researchControllerProvider.notifier)
+                      .effectsAllowed(epoch, widget.profileId)) {
                     return;
                   }
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => DetailScreen(
-                        character: c,
-                        profileId: widget.profileId,
-                      ),
-                    ),
-                  );
+                  widget.onOpen(c);
                 }),
             ],
           );
