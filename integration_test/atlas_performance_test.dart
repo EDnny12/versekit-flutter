@@ -1,33 +1,34 @@
 import 'dart:ui' show FrameTiming;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:versekit/core/errors/failure.dart';
+import 'package:versekit/features/research/domain/entities/research_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:versekit/features/research/presentation/providers/composition_providers.dart';
 import 'package:versekit/features/research/presentation/providers/research_providers.dart';
-import 'package:versekit/features/research/presentation/widgets/atlas_map.dart';
+import 'package:versekit/features/research/presentation/screens/home_screen.dart';
 
 import '../test/research_controller_test.dart' as fakes;
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('profile ten-node atlas controls and pan', (tester) async {
-    final characters = List.generate(
-      10,
-      (index) => fakes.character.copyWith(id: index + 1, name: 'Person $index'),
-    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          localRepositoryProvider.overrideWith(
-            (ref) async => fakes.FakeLocal(),
-          ),
+          localRepositoryProvider.overrideWith((ref) async => SyntheticLocal()),
           publicConnectionProvider.overrideWith(OfflineConnection.new),
         ],
         child: MaterialApp(
           home: Scaffold(
-            body: AtlasMap(characters: characters, onOpen: (_) {}),
+            body: HomeScreen(
+              onContinue: () {},
+              onNavigate: (_) {},
+              onOpen: (_) {},
+            ),
           ),
         ),
       ),
@@ -41,16 +42,32 @@ void main() {
     void collect(List<FrameTiming> batch) => timings.addAll(batch);
     binding.addTimingsCallback(collect);
     try {
-      for (var i = 0; i < 5; i++) {
-        await tester.tap(find.byTooltip('Acercar'));
-        await tester.pumpAndSettle();
-        await tester.drag(find.byType(InteractiveViewer), const Offset(35, 20));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Alejar'));
+      final center = tester.getCenter(find.byType(InteractiveViewer));
+      Future<void> pan(Offset delta) async {
+        final gesture = await tester.startGesture(center);
+        await tester.pump(const Duration(milliseconds: 16));
+        for (var step = 1; step <= 12; step++) {
+          await gesture.moveTo(center + delta * (step / 12));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await gesture.up();
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.byTooltip('Centrar atlas'));
-      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('Acercar'));
+        await tester.pumpAndSettle();
+        final y = controller.value.storage[13];
+        await pan(const Offset(0, 100));
+        expect(controller.value.storage[13], greaterThan(y + 40));
+        final x = controller.value.storage[12];
+        await pan(const Offset(90, 0));
+        expect(controller.value.storage[12], greaterThan(x + 30));
+        await tester.tap(find.byTooltip('Alejar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Centrar atlas'));
+        await tester.pumpAndSettle();
+      }
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(seconds: 2)),
       );
@@ -86,4 +103,19 @@ void main() {
 class OfflineConnection extends PublicConnection {
   @override
   ConnectivityState build() => ConnectivityState.offline;
+}
+
+class SyntheticLocal extends fakes.FakeLocal {
+  @override
+  Future<Either<Failure, List<Dossier>>> dossiers(int profile) async => Right([
+    for (var index = 0; index < 10; index++)
+      Dossier(
+        character: fakes.character.copyWith(
+          id: index + 1,
+          name: 'Person $index',
+        ),
+        savedAt: '2026-01-01',
+        atlasSlot: index,
+      ),
+  ]);
 }

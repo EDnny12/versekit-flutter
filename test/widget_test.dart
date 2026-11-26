@@ -165,6 +165,31 @@ class ScrollCatalog extends fakes.FakeCatalog {
   }
 }
 
+Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
+  final page = find.byKey(const ValueKey('atlas-scroll'));
+  final scrollable = find
+      .descendant(of: page, matching: find.byType(Scrollable))
+      .first;
+  for (var attempt = 0; attempt < 10 && target.evaluate().isEmpty; attempt++) {
+    final before = tester.state<ScrollableState>(scrollable).position.pixels;
+    final rect = tester.getRect(scrollable);
+    await tester.dragFrom(
+      Offset(rect.left + 5, rect.center.dy),
+      const Offset(0, -180),
+    );
+    await tester.pumpAndSettle();
+    final after = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(
+      after,
+      greaterThan(before),
+      reason: 'Home should scroll from its outside margin',
+    );
+  }
+  expect(target, findsOneWidget);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'scroll appends once, preserves results on failure, retries and stops at end',
@@ -690,6 +715,177 @@ void main() {
     );
   }
 
+  testWidgets(
+    'embedded Home map pans both axes, pinches and leaves outside scroll usable',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 620);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final opened = <int>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith(
+              (ref) async => ManySavedLocal(),
+            ),
+            publicConnectionProvider.overrideWith(
+              () => ForcedConnection(ConnectivityState.offline),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: HomeScreen(
+                onContinue: () {},
+                onNavigate: (_) {},
+                onOpen: (c) => opened.add(c.id),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final viewer = find.byType(InteractiveViewer);
+      final controller = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      final scroll = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('atlas-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      Future<void> gradual(Offset start, Offset delta) async {
+        final gesture = await tester.startGesture(start);
+        for (var step = 1; step <= 12; step++) {
+          await gesture.moveTo(start + delta * (step / 12));
+          if (step >= 4) await tester.pump(const Duration(milliseconds: 16));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      final center = tester.getCenter(viewer);
+      final y = controller.value.storage[13],
+          initialPage = scroll.position.pixels;
+      await gradual(center, const Offset(0, 130));
+      expect(controller.value.storage[13], greaterThan(y + 50));
+      expect(scroll.position.pixels, initialPage);
+      final x = controller.value.storage[12];
+      await gradual(center, const Offset(100, 0));
+      expect(controller.value.storage[12], greaterThan(x + 40));
+      expect(scroll.position.pixels, initialPage);
+      final a = await tester.startGesture(
+        center + const Offset(-40, 0),
+        pointer: 11,
+      );
+      final b = await tester.startGesture(
+        center + const Offset(40, 0),
+        pointer: 12,
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      for (var step = 1; step <= 6; step++) {
+        await a.moveTo(center + Offset(-40 - step * 8, 0));
+        await b.moveTo(center + Offset(40 + step * 8, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await a.up();
+      await b.up();
+      await tester.pumpAndSettle();
+      expect(controller.value.storage[0], greaterThan(1));
+      expect(
+        controller.value.storage[0],
+        closeTo(controller.value.storage[10], .001),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.tap(find.byTooltip('Acercar'));
+        await tester.pump();
+      }
+      expect(controller.value.storage[0], closeTo(2.5, .001));
+      for (var i = 0; i < 12; i++) {
+        await tester.tap(find.byTooltip('Alejar'));
+        await tester.pump();
+      }
+      expect(controller.value.storage[0], closeTo(.7, .001));
+      await tester.tap(find.byTooltip('Centrar atlas'));
+      await tester.pump();
+      await gradual(center, const Offset(0, 300));
+      await tester.tap(find.text('Person 5'));
+      await tester.pump();
+      expect(opened, contains(6));
+      await tester.tap(find.byTooltip('Centrar atlas'));
+      await tester.pump();
+      await gradual(center, const Offset(-100, -230));
+      await tester.tap(find.text('Person 8'));
+      await tester.pump();
+      expect(opened, contains(9));
+      final cancelled = await tester.startGesture(center);
+      await tester.pump();
+      await cancelled.cancel();
+      await tester.pumpAndSettle();
+      await gradual(const Offset(100, 55), const Offset(0, -120));
+      expect(scroll.position.pixels, greaterThan(initialPage));
+    },
+  );
+
+  testWidgets(
+    'empty Home canvas lets a vertical swipe reach the Explore action',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 520);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var destination = -1;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith(
+              (ref) async => fakes.FakeLocal(),
+            ),
+            publicConnectionProvider.overrideWith(
+              () => ForcedConnection(ConnectivityState.offline),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: HomeScreen(
+                onContinue: () {},
+                onNavigate: (value) => destination = value,
+                onOpen: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scroll = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('atlas-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      final start = tester.getCenter(find.byType(InteractiveViewer));
+      final gesture = await tester.startGesture(start);
+      for (var step = 1; step <= 12; step++) {
+        await gesture.moveTo(start + Offset(0, -step * 15));
+        if (step >= 4) await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(scroll.position.pixels, greaterThan(0));
+      final action = find.text('Explorar personajes');
+      expect(action, findsOneWidget);
+      expect(tester.getRect(action).bottom, lessThanOrEqualTo(520));
+      await tester.tap(action);
+      await tester.pump();
+      expect(destination, 1);
+    },
+  );
+
   testWidgets('atlas opens a saved node and keeps the map after return', (
     tester,
   ) async {
@@ -728,27 +924,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Person 0'), findsOneWidget);
     expect(find.text('Person 16'), findsNothing);
-    await tester.scrollUntilVisible(
-      find.text('Se muestran 10 de 20'),
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const ValueKey('atlas-scroll')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    await scrollHomeTo(tester, find.text('Se muestran 10 de 20'));
     expect(find.text('Se muestran 10 de 20'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Ver todos en Archivo (20)'),
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const ValueKey('atlas-scroll')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    await scrollHomeTo(tester, find.text('Ver todos en Archivo (20)'));
     await tester.tap(find.text('Ver todos en Archivo (20)'));
     await tester.pumpAndSettle();
     expect(find.textContaining('20 fichas guardadas'), findsOneWidget);
@@ -885,11 +1063,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Unsaved Rick'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollHomeTo(tester, find.text('Unsaved Rick'));
       await tester.pump();
       final portrait = tester.widget<CharacterPortrait>(
         find.byType(CharacterPortrait),
@@ -938,11 +1112,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Continuar última ficha'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollHomeTo(tester, find.text('Continuar última ficha'));
       expect(
         tester
             .widget<CharacterPortrait>(find.byType(CharacterPortrait))
@@ -1212,16 +1382,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Continuar última ficha'),
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const ValueKey('atlas-scroll')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    await scrollHomeTo(tester, find.text('Continuar última ficha'));
     await tester.tap(find.text('Continuar última ficha'));
     await tester.pump();
     await tester.tap(find.byTooltip('Perfil'));

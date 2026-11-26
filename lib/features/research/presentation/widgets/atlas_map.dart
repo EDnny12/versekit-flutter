@@ -15,11 +15,13 @@ class AtlasMap extends StatefulWidget {
     this.selectedId,
     this.portraitReadyIds = const {},
     this.slots = const {},
+    this.onViewportPointer,
   });
   final List<Character> characters;
   final int? selectedId;
   final Set<int> portraitReadyIds;
   final Map<int, int> slots;
+  final void Function(PointerEvent event, bool down)? onViewportPointer;
   final void Function(Character) onOpen;
   @override
   State<AtlasMap> createState() => _AtlasMapState();
@@ -67,89 +69,100 @@ class _AtlasMapState extends State<AtlasMap> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Container(
-        height: widget.characters.isEmpty ? 240 : 350,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          gradient: const RadialGradient(
-            center: Alignment(-.15, -.2),
-            radius: 1.15,
-            colors: [Color(0xff203945), Color(0xff0b1621), Color(0xff09111b)],
+      Listener(
+        onPointerDown: (event) => widget.onViewportPointer?.call(event, true),
+        onPointerUp: (event) => widget.onViewportPointer?.call(event, false),
+        onPointerCancel: (event) =>
+            widget.onViewportPointer?.call(event, false),
+        child: Container(
+          height: widget.characters.isEmpty ? 240 : 350,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: const RadialGradient(
+              center: Alignment(-.15, -.2),
+              radius: 1.15,
+              colors: [Color(0xff203945), Color(0xff0b1621), Color(0xff09111b)],
+            ),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0xff29404b)),
           ),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xff29404b)),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final textHeight = MediaQuery.textScalerOf(context).scale(30);
-            final spacing = math.max(1.0, (95 + textHeight) / 125);
-            final size = Size(
-              math.max(constraints.maxWidth, 900 * spacing),
-              math.max(390, 900 * spacing),
-            );
-            final view = Size(constraints.maxWidth, constraints.maxHeight);
-            if (viewport != view || canvasSize != size) {
-              viewport = view;
-              canvasSize = size;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) reset();
-              });
-            }
-            final center = Offset(size.width / 2, size.height / 2 + 2);
-            Offset position(int slot) {
-              final inner = slot < 5;
-              const order = [0, 1, 4, 2, 3];
-              final angle = -math.pi / 2 + 2 * math.pi * order[slot % 5] / 5;
-              final radius = (inner ? 140.0 : 350.0) * spacing;
-              return center +
-                  Offset(math.cos(angle) * radius, math.sin(angle) * radius);
-            }
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final textHeight = MediaQuery.textScalerOf(context).scale(30);
+              final spacing = math.max(1.0, (95 + textHeight) / 125);
+              final size = Size(
+                math.max(constraints.maxWidth, 900 * spacing),
+                math.max(390, 900 * spacing),
+              );
+              final view = Size(constraints.maxWidth, constraints.maxHeight);
+              if (viewport != view || canvasSize != size) {
+                viewport = view;
+                canvasSize = size;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) reset();
+                });
+              }
+              final center = Offset(size.width / 2, size.height / 2 + 2);
+              Offset position(int slot) {
+                final inner = slot < 5;
+                const order = [0, 1, 4, 2, 3];
+                final angle = -math.pi / 2 + 2 * math.pi * order[slot % 5] / 5;
+                final radius = (inner ? 140.0 : 350.0) * spacing;
+                return center +
+                    Offset(math.cos(angle) * radius, math.sin(angle) * radius);
+              }
 
-            final positions = List.generate(
-              widget.characters.length,
-              (index) =>
-                  position(widget.slots[widget.characters[index].id] ?? index),
-            );
-            return Stack(
-              children: [
-                InteractiveViewer(
-                  transformationController: transform,
-                  minScale: .7,
-                  maxScale: 2.5,
-                  constrained: false,
-                  boundaryMargin: const EdgeInsets.all(300),
-                  child: SizedBox(
-                    width: size.width,
-                    height: size.height,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: CustomPaint(
-                            painter: _Rails(center, positions, spacing),
-                          ),
-                        ),
-                        for (var i = 0; i < positions.length; i++)
-                          Positioned(
-                            left: positions[i].dx - 55,
-                            top: positions[i].dy - 36,
-                            width: 110,
-                            child: _Node(
-                              character: widget.characters[i],
-                              portraitReady: widget.portraitReadyIds.contains(
-                                widget.characters[i].id,
+              final positions = List.generate(
+                widget.characters.length,
+                (index) => position(
+                  widget.slots[widget.characters[index].id] ?? index,
+                ),
+              );
+              return Stack(
+                children: [
+                  IgnorePointer(
+                    ignoring: widget.characters.isEmpty,
+                    child: InteractiveViewer(
+                      transformationController: transform,
+                      minScale: .7,
+                      maxScale: 2.5,
+                      constrained: false,
+                      boundaryMargin: const EdgeInsets.all(300),
+                      child: SizedBox(
+                        width: size.width,
+                        height: size.height,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: _Rails(center, positions, spacing),
                               ),
-                              selected:
-                                  widget.characters[i].id == widget.selectedId,
-                              onTap: () => widget.onOpen(widget.characters[i]),
                             ),
-                          ),
-                      ],
+                            for (var i = 0; i < positions.length; i++)
+                              Positioned(
+                                left: positions[i].dx - 55,
+                                top: positions[i].dy - 36,
+                                width: 110,
+                                child: _Node(
+                                  character: widget.characters[i],
+                                  portraitReady: widget.portraitReadyIds
+                                      .contains(widget.characters[i].id),
+                                  selected:
+                                      widget.characters[i].id ==
+                                      widget.selectedId,
+                                  onTap: () =>
+                                      widget.onOpen(widget.characters[i]),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
       if (widget.characters.isNotEmpty)
