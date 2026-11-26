@@ -1785,6 +1785,80 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets(
+    'iOS Profile and Astrolabio routes work at 320 and 200 percent with keyboard',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith(
+              (ref) async => fakes.FakeLocal(),
+            ),
+            catalogRepositoryProvider.overrideWith(
+              (ref) => fakes.FakeCatalog(),
+            ),
+            knownOfflineProvider.overrideWithValue(() async => true),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.iOS),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const GlassAccessibilityScope(
+              reduceTransparency: true,
+              child: ResearchApp(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Perfil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Perfil'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cambiar de investigador'),
+        180,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Atrás'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Abrir Astrolabio'));
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextField, 'Consulta de investigación');
+      await tester.scrollUntilVisible(
+        field,
+        140,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.enterText(field, 'Rick');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Enviar consulta'),
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('Enviar consulta')).bottom,
+        lessThanOrEqualTo(420),
+      );
+      expect(tester.takeException(), isNull);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Atrás'));
+      await tester.pumpAndSettle();
+      expect(find.text('VerseKit'), findsOneWidget);
+    },
+  );
+
   testWidgets('header search focuses and retains the query across tabs', (
     tester,
   ) async {

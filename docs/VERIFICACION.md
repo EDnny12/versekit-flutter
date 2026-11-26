@@ -6,8 +6,8 @@ Los criterios corresponden al [PRD](VerseKit/PRD_VerseKit_v3.md). La evidencia s
 
 | Prueba | Resultado |
 | --- | --- |
-| APK actualizado | `build/VerseKit.apk`, 69 397 728 bytes. SHA-256 `513a416a970e14c8c506379e6501b13b3684967c4102bb40f683d29cadbbbc11`. `apksigner` confirmó la firma v2 de demostración, con la misma huella de certificado que D12. |
-| Formato, análisis y regresiones | `./scripts/check.sh --base 9f301c9 all` pasó con 199 pruebas. Cubren selección por capacidad del equipo, persistencia del modo, revocación, escrituras interrumpidas y reintento, navegación, borrador y apertura de fichas desde A2UI. La prueba del resultado oscuro verifica la paleta y la acción. |
+| APK actualizado | `build/VerseKit.apk`, 69 397 728 bytes. SHA-256 `f514b3d42a6932c7ef7211e8d1c4a2c4b05e845e8c4e2fc42350d19880e8786b`. `apksigner` confirmó la firma v2 de demostración, con la misma huella de certificado que D12. |
+| Formato, análisis y regresiones | `./scripts/check.sh --base 2235453 all` pasó con 203 pruebas. Cubren el selector según la capacidad del equipo, la persistencia al cerrar la pantalla, la revocación y el reintento, y las tarjetas A2UI con resultados separados. Perfil y Astrolabio se abrieron en una prueba de widgets a 320 dp y al 200 % de texto. La prueba incluyó el espacio del teclado y el regreso. |
 | Android API 36 | El APK actualizado conservó el nodo y quitó los conteos de Atlas. Perfil abrió el selector con dos títulos en el emulador incompatible. El árbol de accesibilidad registró estado seleccionado al elegir En la nube y al volver a Respuestas básicas. Después de reiniciar con modo avión y Wi-Fi apagado, Astrolabio buscó en el archivo, mostró el resultado con la paleta oscura y abrió la ficha guardada al tocar su acción. |
 | iPhone 17 simulado | `flutter test --no-pub integration_test/adaptive_smoke_test.dart` pasó 2 pruebas en iOS 27.2. Incluyen las entradas a Perfil y Astrolabio, el regreso a Atlas y la cabecera con controles accesibles al ampliar texto. |
 

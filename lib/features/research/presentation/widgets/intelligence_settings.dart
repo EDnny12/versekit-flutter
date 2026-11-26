@@ -25,117 +25,124 @@ class IntelligenceSettings extends ConsumerWidget {
           child: const Text('Reintentar'),
         ),
       ),
-      data: (value) => ListTile(
-        title: const Text('Cómo responde Astrolabio'),
-        subtitle: Text(
-          value.mode == IntelligenceMode.local && status == null
-              ? 'Comprobando opciones…'
-              : _modeLabel(
-                  value.mode == IntelligenceMode.local && incompatible
-                      ? IntelligenceMode.rules
-                      : value.mode,
-                ),
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          showDragHandle: true,
-          builder: (context) => Consumer(
-            builder: (context, ref, _) {
-              final current = ref
-                  .watch(intelligenceSettingsProvider(profileId))
-                  .value;
-              final status = ref.watch(localModelStatusProvider).value;
-              final incompatible = _incompatible(status);
-              final showLocal = const {
-                'checking',
-                'available',
-                'downloadable',
-                'downloading',
-                'failed',
-                'disabled',
-                'not-ready',
-              }.contains(status);
-              if (current == null) {
-                return SafeArea(
-                  child: ListTile(
-                    title: const Text(
-                      'No se pudieron cargar las preferencias.',
+      data: (value) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: const Text('Cómo responde Astrolabio'),
+            subtitle: Text(
+              value.mode == IntelligenceMode.local && status == null
+                  ? 'Comprobando opciones…'
+                  : _modeLabel(
+                      value.mode == IntelligenceMode.local && incompatible
+                          ? IntelligenceMode.rules
+                          : value.mode,
                     ),
-                    trailing: TextButton(
-                      onPressed: () => ref
-                          .read(
-                            intelligenceSettingsProvider(profileId).notifier,
-                          )
-                          .retry(),
-                      child: const Text('Reintentar'),
-                    ),
-                  ),
-                );
-              }
-              return SafeArea(
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Cómo responde Astrolabio',
-                          style: Theme.of(context).textTheme.titleLarge,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              showDragHandle: true,
+              builder: (context) => Consumer(
+                builder: (context, ref, _) {
+                  final current = ref
+                      .watch(intelligenceSettingsProvider(profileId))
+                      .value;
+                  final status = ref.watch(localModelStatusProvider).value;
+                  final incompatible = _incompatible(status);
+                  final showLocal = const {
+                    'available',
+                    'downloadable',
+                    'downloading',
+                    'failed',
+                    'disabled',
+                    'not-ready',
+                  }.contains(status);
+                  if (current == null) {
+                    return SafeArea(
+                      child: ListTile(
+                        title: const Text(
+                          'No se pudieron cargar las preferencias.',
                         ),
-                        for (final mode in [
-                          IntelligenceMode.local,
-                          IntelligenceMode.cloud,
-                          IntelligenceMode.rules,
-                        ])
-                          if (mode != IntelligenceMode.local || showLocal)
-                            MergeSemantics(
-                              child: Semantics(
-                                selected:
-                                    current.mode == mode ||
-                                    (current.mode == IntelligenceMode.local &&
-                                        incompatible &&
-                                        mode == IntelligenceMode.rules),
-                                child: ListTile(
-                                  title: Text(_modeLabel(mode)),
-                                  trailing:
-                                      (current.mode == mode ||
-                                          (current.mode ==
-                                                  IntelligenceMode.local &&
-                                              incompatible &&
-                                              mode == IntelligenceMode.rules))
-                                      ? const Icon(Icons.check)
-                                      : null,
-                                  onTap: () => ref
-                                      .read(
-                                        intelligenceSettingsProvider(profileId)
-                                            .notifier,
-                                      )
-                                      .savePreferences(
-                                        IntelligencePreferences(
-                                          mode: mode,
-                                          cloudConsent:
-                                              mode == IntelligenceMode.cloud,
-                                        ),
-                                      ),
-                                ),
-                              ),
+                        trailing: TextButton(
+                          onPressed: () => ref
+                              .read(
+                                intelligenceSettingsProvider(profileId)
+                                    .notifier,
+                              )
+                              .retry(),
+                          child: const Text('Reintentar'),
+                        ),
+                      ),
+                    );
+                  }
+                  return SafeArea(
+                    child: SingleChildScrollView(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Cómo responde Astrolabio',
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
-                        if (showLocal &&
-                            (current.mode == IntelligenceMode.local ||
-                                current.mode == IntelligenceMode.automatic))
-                          const _LocalModelStatus(),
-                      ],
+                            for (final mode in [
+                              IntelligenceMode.local,
+                              IntelligenceMode.cloud,
+                              IntelligenceMode.rules,
+                            ])
+                              if (mode != IntelligenceMode.local || showLocal)
+                                MergeSemantics(
+                                  child: Semantics(
+                                    selected:
+                                        current.mode == mode ||
+                                        (current.mode ==
+                                                IntelligenceMode.local &&
+                                            incompatible &&
+                                            mode == IntelligenceMode.rules),
+                                    child: ListTile(
+                                      title: Text(_modeLabel(mode)),
+                                      trailing:
+                                          (current.mode == mode ||
+                                              (current.mode ==
+                                                      IntelligenceMode.local &&
+                                                  incompatible &&
+                                                  mode ==
+                                                      IntelligenceMode.rules))
+                                          ? const Icon(Icons.check)
+                                          : null,
+                                      onTap: () => ref
+                                          .read(
+                                            intelligenceSettingsProvider(
+                                              profileId,
+                                            ).notifier,
+                                          )
+                                          .savePreferences(
+                                            IntelligencePreferences(
+                                              mode: mode,
+                                              cloudConsent:
+                                                  mode ==
+                                                  IntelligenceMode.cloud,
+                                            ),
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
-        ),
+          if (value.mode == IntelligenceMode.local && status != 'available')
+            const _LocalModelStatus(),
+        ],
       ),
     );
   }

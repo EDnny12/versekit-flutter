@@ -56,23 +56,35 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
         'children': [
           'source',
           if (widget.summary != null) 'summary',
-          for (final c in widget.characters) 'row_${c.id}',
+          for (final c in widget.characters) 'card_${c.id}',
         ],
       },
-      {'id': 'source', 'component': 'Text', 'text': widget.source},
+      {
+        'id': 'source',
+        'component': 'Text',
+        'text': widget.source,
+        'variant': 'caption',
+      },
       if (widget.summary != null)
         {'id': 'summary', 'component': 'Text', 'text': widget.summary},
       for (final c in widget.characters) ...[
+        {'id': 'card_${c.id}', 'component': 'Card', 'child': 'row_${c.id}'},
         {
           'id': 'row_${c.id}',
           'component': 'Column',
           'children': ['name_${c.id}', 'details_${c.id}', 'button_${c.id}'],
         },
-        {'id': 'name_${c.id}', 'component': 'Text', 'text': c.name},
+        {
+          'id': 'name_${c.id}',
+          'component': 'Text',
+          'text': c.name,
+          'variant': 'body',
+        },
         {
           'id': 'details_${c.id}',
           'component': 'Text',
           'text': '${displayStatus(c.status)} · ${displaySpecies(c.species)}',
+          'variant': 'caption',
         },
         {
           'id': 'button_${c.id}',

@@ -43,7 +43,7 @@ final class IntelligenceChoiceCoordinatorProvider
 }
 
 String _$intelligenceChoiceCoordinatorHash() =>
-    r'e353e8a8d2b26d2dd601a6f85f5b810b35f00a79';
+    r'0dd530c34052127e6fc424ea68d22591bfed27ad';
 
 abstract class _$IntelligenceChoiceCoordinator extends $Notifier<int> {
   int build();
@@ -106,7 +106,7 @@ final class IntelligenceSettingsProvider
 }
 
 String _$intelligenceSettingsHash() =>
-    r'43ee50b38e20658abd99bfab308fc433607c01fe';
+    r'b4c91c9cc37d4fcb9764e5e7605eca2e4f7521f0';
 
 final class IntelligenceSettingsFamily extends $Family
     with

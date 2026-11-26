@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../core/errors/failure.dart';
@@ -19,6 +17,35 @@ class IntelligenceChoiceCoordinator extends _$IntelligenceChoiceCoordinator {
 
   @override
   int build() => 0;
+
+  Future<void> save(int profileId, IntelligencePreferences value) {
+    _choices[profileId] = value;
+    final previous = _writes[profileId];
+    late final Future<void> work;
+    work = () async {
+      if (previous != null) {
+        try {
+          await previous;
+        } catch (_) {
+          /* The next choice still applies. */
+        }
+      }
+      final repository = await ref.read(localRepositoryProvider.future);
+      if (repository is! IntelligencePreferencesRepository) {
+        throw const Failure(FailureCode.storage);
+      }
+      final result = await SetIntelligencePreferences(
+        repository as IntelligencePreferencesRepository,
+      ).execute(profileId, value);
+      result.fold((failure) => throw failure, (_) {});
+      if (identical(_writes[profileId], work)) _choices.remove(profileId);
+    }();
+    _writes[profileId] = work;
+    work.whenComplete(() {
+      if (identical(_writes[profileId], work)) _writes.remove(profileId);
+    }).ignore();
+    return work;
+  }
 }
 
 @Riverpod(retry: noRetry)
@@ -27,10 +54,12 @@ class IntelligenceSettings extends _$IntelligenceSettings {
 
   @override
   Future<IntelligencePreferences> build(int profileId) async {
-    if (ref
-        .read(intelligenceChoiceCoordinatorProvider.notifier)
-        ._choices
-        .containsKey(profileId)) {
+    final coordinator = ref.read(
+      intelligenceChoiceCoordinatorProvider.notifier,
+    );
+    final pending = coordinator._writes[profileId];
+    if (pending != null) await pending;
+    if (coordinator._choices.containsKey(profileId)) {
       throw const Failure(FailureCode.storage);
     }
     final repository = await ref.watch(localRepositoryProvider.future);
@@ -59,41 +88,22 @@ class IntelligenceSettings extends _$IntelligenceSettings {
     final coordinator = capturedRef.read(
       intelligenceChoiceCoordinatorProvider.notifier,
     );
-    coordinator._choices[profileId] = value;
-    final writes = coordinator._writes;
-    final previousWrite = writes[profileId];
-    final completed = Completer<void>();
-    writes[profileId] = completed.future;
     final revision = ++_revision;
     var obsolete = false;
     final removeDispose = capturedRef.onDispose(() => obsolete = true);
-    // A change invalidates active work immediately, even if persistence fails.
     invalidateCopilotForProfile(capturedRef.container, profileId);
+    final work = coordinator.save(profileId, value);
     state = const AsyncLoading();
     try {
-      if (previousWrite != null) await previousWrite;
-      if (obsolete || !capturedRef.mounted || revision != _revision) return;
-      final repository = await capturedRef.read(localRepositoryProvider.future);
-      if (obsolete || !capturedRef.mounted || revision != _revision) return;
-      if (repository is! IntelligencePreferencesRepository) {
-        throw const Failure(FailureCode.storage);
+      await work;
+      if (!obsolete && capturedRef.mounted && revision == _revision) {
+        state = AsyncData(value);
       }
-      final result = await SetIntelligencePreferences(
-        repository as IntelligencePreferencesRepository,
-      ).execute(profileId, value);
-      if (obsolete || !capturedRef.mounted || revision != _revision) return;
-      result.fold((failure) => throw failure, (_) {});
-      coordinator._choices.remove(profileId);
-      state = AsyncData(value);
     } catch (error, stackTrace) {
       if (!obsolete && capturedRef.mounted && revision == _revision) {
         state = AsyncError(error, stackTrace);
       }
     } finally {
-      if (identical(writes[profileId], completed.future)) {
-        writes.remove(profileId);
-      }
-      completed.complete();
       removeDispose();
     }
   }

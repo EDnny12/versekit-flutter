@@ -161,10 +161,7 @@ void main() {
           );
       await Future<void>.delayed(Duration.zero);
       container.invalidate(intelligenceSettingsProvider(1));
-      await expectLater(
-        container.read(intelligenceSettingsProvider(1).future),
-        throwsA(isA<Failure>()),
-      );
+      await Future<void>.delayed(Duration.zero);
       final second = container
           .read(intelligenceSettingsProvider(1).notifier)
           .savePreferences(
@@ -179,6 +176,81 @@ void main() {
     },
   );
 
+  test('in-flight accepted write completes after route disposal', () async {
+    final repository = DelayedPreferenceLocal();
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => repository),
+      ],
+    );
+    addTearDown(container.dispose);
+    final subscription = container.listen(
+      intelligenceSettingsProvider(1),
+      (_, _) {},
+    );
+    await container.read(intelligenceSettingsProvider(1).future);
+    final work = container
+        .read(intelligenceSettingsProvider(1).notifier)
+        .savePreferences(
+          const IntelligencePreferences(mode: IntelligenceMode.rules),
+        );
+    await Future<void>.delayed(Duration.zero);
+    subscription.close();
+    await container.pump();
+    repository.firstWrite.complete();
+    await work;
+    final reopened = container.listen(
+      intelligenceSettingsProvider(1),
+      (_, _) {},
+    );
+    addTearDown(reopened.close);
+    expect(
+      (await container.read(intelligenceSettingsProvider(1).future)).mode,
+      IntelligenceMode.rules,
+    );
+    expect(repository.value.cloudConsent, isFalse);
+  });
+
+  test(
+    'accepted queued writes finish after route disposal and reopen',
+    () async {
+      final repository = DelayedPreferenceLocal();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => repository),
+        ],
+      );
+      addTearDown(container.dispose);
+      var sub = container.listen(intelligenceSettingsProvider(1), (_, _) {});
+      await container.read(intelligenceSettingsProvider(1).future);
+      final first = container
+          .read(intelligenceSettingsProvider(1).notifier)
+          .savePreferences(
+            const IntelligencePreferences(
+              mode: IntelligenceMode.cloud,
+              cloudConsent: true,
+            ),
+          );
+      await Future<void>.delayed(Duration.zero);
+      final second = container
+          .read(intelligenceSettingsProvider(1).notifier)
+          .savePreferences(
+            const IntelligencePreferences(mode: IntelligenceMode.rules),
+          );
+      sub.close();
+      await container.pump();
+      sub = container.listen(intelligenceSettingsProvider(1), (_, _) {});
+      final reopened = container.read(intelligenceSettingsProvider(1).future);
+      repository.firstWrite.complete();
+      await Future.wait([first, second]);
+      final value = await reopened;
+      expect(repository.writes, 2);
+      expect(value.mode, IntelligenceMode.rules);
+      expect(value.cloudConsent, isFalse);
+      sub.close();
+    },
+  );
+
   testWidgets('A2UI card uses VerseKit dark colors and opens its result', (
     tester,
   ) async {
@@ -190,7 +262,7 @@ void main() {
           body: ListView(
             children: [
               LocalResultSurface(
-                characters: const [intelligence.rick],
+                characters: const [intelligence.rick, intelligence.morty],
                 source: 'Expedientes locales',
                 onOpen: (character) => opened = character.id,
               ),
@@ -200,13 +272,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final context = tester.element(find.byType(legacy.Card));
+    final context = tester.element(find.byType(legacy.Card).first);
     expect(legacy.Theme.of(context).cardTheme.color, const Color(0xff162431));
     expect(
       legacy.Theme.of(context).colorScheme.primary,
       verseKitTheme.colorScheme.primary,
     );
     expect(legacy.Theme.of(context).brightness, Brightness.dark);
+    expect(find.byType(legacy.Card), findsNWidgets(3));
+    expect(find.text('Morty Smith'), findsOneWidget);
     await tester.tap(find.text('Abrir ficha de Rick Sanchez'));
     expect(opened, intelligence.rick.id);
   });
@@ -244,6 +318,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.value.mode, IntelligenceMode.rules);
     expect(repository.value.cloudConsent, isFalse);
+  });
+
+  testWidgets('supported local picker contains only choices and selection', (
+    tester,
+  ) async {
+    final repository = intelligence.PreferenceLocal()
+      ..value = const IntelligencePreferences(mode: IntelligenceMode.local);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => repository),
+          localComposerProvider.overrideWith((ref) => StatusLocal('available')),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: ui_settings.IntelligenceSettings(profileId: 1)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cómo responde Astrolabio'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.byType(ListTile)),
+      findsNWidgets(3),
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('En el dispositivo')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.text('Modelo en dispositivo disponible'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.byIcon(Icons.check)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('busy route cannot cancel a different route owner', (
@@ -690,13 +805,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('En el dispositivo'));
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Preparar'),
+      ),
+      findsNothing,
+    );
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Preparar'));
     await tester.tap(find.text('Preparar'));
     await tester.pump();
     local.events.add('downloading');
     await tester.pump();
-    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
-    await tester.pumpAndSettle();
     await tester.pumpWidget(page(false));
     await tester.pump();
     local.events.add('available');
@@ -705,7 +827,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cómo responde Astrolabio').first);
     await tester.pumpAndSettle();
-    expect(find.text('Modelo en dispositivo disponible'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Modelo en dispositivo disponible'),
+      ),
+      findsNothing,
+    );
     expect(container.read(localModelStatusProvider).value, 'available');
     local.pending.complete('available');
     await tester.pump();
