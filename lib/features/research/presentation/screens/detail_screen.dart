@@ -286,7 +286,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           Card(
             child: Column(
               children: [
-                if (c.type.isNotEmpty) _row('Tipo', c.type),
+                if (c.type.isNotEmpty)
+                  _row(
+                    translatedCatalogType(c.type) == null
+                        ? 'Tipo (texto original)'
+                        : 'Tipo',
+                    translatedCatalogType(c.type) ?? c.type,
+                  ),
                 _row('Género', displayGender(c.gender)),
                 _row('Origen', displayCatalogName(c.origin)),
                 _row(

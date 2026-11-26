@@ -80,23 +80,33 @@ class IntelligenceSettings extends ConsumerWidget {
                         ),
                         for (final mode in IntelligenceMode.values)
                           if (mode != IntelligenceMode.local || showLocal)
-                            ListTile(
-                              title: Text(_modeLabel(mode)),
-                              trailing:
-                                  (current.mode == mode ||
-                                      (current.mode == IntelligenceMode.local &&
-                                          incompatible &&
-                                          mode == IntelligenceMode.rules))
-                                  ? const Icon(Icons.check)
-                                  : null,
-                              onTap: () => ref
-                                  .read(
-                                    intelligenceSettingsProvider(profileId)
-                                        .notifier,
-                                  )
-                                  .savePreferences(
-                                    current.copyWith(mode: mode),
-                                  ),
+                            MergeSemantics(
+                              child: Semantics(
+                                selected:
+                                    current.mode == mode ||
+                                    (current.mode == IntelligenceMode.local &&
+                                        incompatible &&
+                                        mode == IntelligenceMode.rules),
+                                child: ListTile(
+                                  title: Text(_modeLabel(mode)),
+                                  trailing:
+                                      (current.mode == mode ||
+                                          (current.mode ==
+                                                  IntelligenceMode.local &&
+                                              incompatible &&
+                                              mode == IntelligenceMode.rules))
+                                      ? const Icon(Icons.check)
+                                      : null,
+                                  onTap: () => ref
+                                      .read(
+                                        intelligenceSettingsProvider(profileId)
+                                            .notifier,
+                                      )
+                                      .savePreferences(
+                                        current.copyWith(mode: mode),
+                                      ),
+                                ),
+                              ),
                             ),
                         if (current.mode == IntelligenceMode.automatic ||
                             current.mode == IntelligenceMode.cloud ||

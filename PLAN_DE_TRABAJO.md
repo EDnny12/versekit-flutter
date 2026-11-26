@@ -70,6 +70,7 @@ La estimación es de 12 h para núcleo, A2UI y nube, más 4–9 h para proveedor
 33. La revisión confirmó el contexto de Explorar, la cabecera de iOS y la traducción de las respuestas de Copilot. La ficha completa conserva el origen y la última ubicación aunque el catálogo los marque como desconocidos. Copilot debe mostrar si usa datos de una ficha guardada o del catálogo público, incluso cuando ambos recorridos abren al mismo personaje.
 34. La comprobación en Android confirmó la fuente en el catálogo y en modo avión. Al abrir una ficha desde el botón del contexto de Copilot, Atrás del sistema podía recuperar el teclado encima de los resultados. Se reutilizará el mismo tratamiento de foco que usa una ficha abierta desde los resultados de Copilot.
 35. La revisión confirmó el regreso con el teclado cerrado. También observó que los controles estándar aún anunciaban Atrás y la posición de las pestañas en inglés. Se configuró el idioma español en los delegados de Material, Cupertino y Widgets. [Localización de Flutter](https://docs.flutter.dev/ui/internationalization)
+36. La verificación de accesibilidad amplió la cobertura a los filtros, los modos de Copilot y el estado guardado de cada resultado. La presentación traduce las clasificaciones conocidas del catálogo y conserva los nombres propios y los datos originales guardados. [Esquema del catálogo](https://rickandmortyapi.com/documentation#character)
 
 ### Adaptación por plataforma y paginación
 

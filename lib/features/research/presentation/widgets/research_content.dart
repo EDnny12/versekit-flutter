@@ -70,11 +70,9 @@ Widget characterTile(
     ),
     title: Text(c.name),
     subtitle: Text('${displayStatus(c.status)} · ${displaySpecies(c.species)}'),
-    trailing: Icon(
-      saved.any((e) => e.character.id == c.id)
-          ? Icons.bookmark
-          : Icons.chevron_right,
-    ),
+    trailing: saved.any((e) => e.character.id == c.id)
+        ? const Icon(Icons.bookmark, semanticLabel: 'Expediente guardado')
+        : const Icon(Icons.chevron_right),
     onTap: () => onOpen(c),
   ),
 );
@@ -161,12 +159,17 @@ class StatusFilter extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       for (final option in ['', 'alive', 'dead', 'unknown'])
-                        ListTile(
-                          title: Text(label(option)),
-                          trailing: option == value
-                              ? const Icon(Icons.check)
-                              : null,
-                          onTap: () => Navigator.pop(context, option),
+                        MergeSemantics(
+                          child: Semantics(
+                            selected: option == value,
+                            child: ListTile(
+                              title: Text(label(option)),
+                              trailing: option == value
+                                  ? const Icon(Icons.check)
+                                  : null,
+                              onTap: () => Navigator.pop(context, option),
+                            ),
+                          ),
                         ),
                     ],
                   ),
@@ -199,9 +202,20 @@ String displaySpecies(String value) => switch (value.toLowerCase()) {
   'human' => 'Humano',
   'alien' => 'Extraterrestre',
   'humanoid' => 'Humanoide',
+  'mythological creature' => 'Criatura mitológica',
+  'animal' => 'Animal',
+  'robot' => 'Robot',
+  'disease' => 'Enfermedad',
   'unknown' => 'Desconocida',
   _ => value,
 };
+String? translatedCatalogType(String value) =>
+    switch (value.trim().toLowerCase()) {
+      'microverse inhabitant' => 'Habitante del microverso',
+      "rick's toxic side" => 'Lado tóxico de Rick',
+      'unknown' => 'Desconocido',
+      _ => null,
+    };
 String displayGender(String value) => switch (value.toLowerCase()) {
   'female' => 'Femenino',
   'male' => 'Masculino',

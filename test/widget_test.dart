@@ -34,6 +34,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:versekit/features/research/presentation/screens/copilot_screen.dart';
 import 'package:versekit/features/research/presentation/widgets/research_content.dart';
 import 'package:versekit/features/research/domain/entities/character.dart';
+import 'package:versekit/features/research/domain/entities/intelligence_preferences.dart';
 
 class SavedLocal extends fakes.FakeLocal {
   @override
@@ -173,6 +174,21 @@ class DualSourceCatalog extends fakes.FakeCatalog {
       Right(publicCharacter);
 }
 
+class MythCatalog extends fakes.FakeCatalog {
+  final character = fakes.character.copyWith(
+    species: 'Mythological Creature',
+    type: 'Microverse inhabitant',
+  );
+  @override
+  Future<Either<Failure, CatalogPage>> search(
+    String query,
+    String status,
+    int page,
+  ) async => Right(CatalogPage(characters: [character], hasNext: false));
+  @override
+  Future<Either<Failure, Character>> get(int id) async => Right(character);
+}
+
 class CountingCatalog extends fakes.PagedCatalog {
   int calls = 0;
   @override
@@ -246,6 +262,234 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('catalog species and saved semantics follow the real app flow', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          catalogRepositoryProvider.overrideWith((ref) => MythCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Explorar').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Con vida · Criatura mitológica'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Expediente guardado')), findsNothing);
+    await tester.tap(find.text('Rick'));
+    await tester.pumpAndSettle();
+    expect(find.text('Con vida · Criatura mitológica'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Ver ficha completa'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Ver ficha completa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Habitante del microverso'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Guardar expediente'),
+      -200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Guardar expediente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Atrás'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('Rick')).label,
+      contains('Expediente guardado'),
+    );
+    expect(
+      tester
+          .getSemantics(find.text('Rick'))
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isTrue,
+    );
+    await tester.tap(find.text('Archivo').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Con vida · Criatura mitológica'), findsOneWidget);
+    await tester.tap(find.byTooltip('Abrir Copilot'));
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Consulta de investigación');
+    await tester.enterText(field, 'Rick');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Rick · Con vida · Criatura mitológica'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Rick · Con vida · Criatura mitológica'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  for (final type in ["Rick's Toxic Side", 'Arbitrary proper name']) {
+    testWidgets('detail type presentation preserves source for $type', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          ],
+          child: MaterialApp(
+            home: DetailScreen(
+              character: fakes.character.copyWith(type: type),
+              profileId: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Ver ficha completa'));
+      await tester.tap(find.text('Ver ficha completa'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(type == "Rick's Toxic Side" ? 'Lado tóxico de Rick' : type),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          type == "Rick's Toxic Side" ? 'Tipo' : 'Tipo (texto original)',
+        ),
+        findsOneWidget,
+      );
+    });
+  }
+  testWidgets('mode sheet exposes effective and changed selections', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final local = routing.PreferenceLocal()
+      ..value = const IntelligencePreferences(mode: IntelligenceMode.local);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => local),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+          cloudConfiguredProvider.overrideWithValue(false),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Perfil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cómo responde Copilot'));
+    await tester.pumpAndSettle();
+    expect(find.text('En este dispositivo'), findsNothing);
+    expect(
+      tester
+          .getSemantics(find.text('Sin IA').last)
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull(),
+      isTrue,
+    );
+    await tester.tap(find.text('En la nube'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSemantics(find.text('En la nube').last)
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull(),
+      isTrue,
+    );
+    expect(
+      tester
+          .getSemantics(find.text('Sin IA').last)
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull(),
+      isFalse,
+    );
+    semantics.dispose();
+  });
+  test('catalog presentation translates known values and preserves names', () {
+    expect(displaySpecies('Mythological Creature'), 'Criatura mitológica');
+    expect(displaySpecies('Disease'), 'Enfermedad');
+    expect(displaySpecies('Animal'), 'Animal');
+    expect(displaySpecies('Robot'), 'Robot');
+    expect(displaySpecies('Cronenberg'), 'Cronenberg');
+    expect(displaySpecies('Poopybutthole'), 'Poopybutthole');
+    expect(
+      translatedCatalogType('Microverse inhabitant'),
+      'Habitante del microverso',
+    );
+    expect(translatedCatalogType("Rick's Toxic Side"), 'Lado tóxico de Rick');
+    expect(translatedCatalogType('unknown'), 'Desconocido');
+    expect(translatedCatalogType('Arbitrary proper name'), isNull);
+  });
+
+  testWidgets('filter and saved row expose their actual state', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          catalogRepositoryProvider.overrideWith((ref) => DualSourceCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Explorar').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel(RegExp('Expediente guardado')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSemantics(find.text('Todos'))
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull(),
+      isTrue,
+    );
+    expect(
+      tester
+          .getSemantics(find.text('Con vida').last)
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull(),
+      isFalse,
+    );
+    await tester.tap(find.text('Con vida').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSemantics(find.text('Con vida').last)
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull(),
+      isTrue,
+    );
+    expect(
+      tester
+          .getSemantics(find.text('Todos'))
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull(),
+      isFalse,
+    );
+    semantics.dispose();
+  });
   testWidgets(
     'framework navigation semantics use Spanish on an English device',
     (tester) async {
