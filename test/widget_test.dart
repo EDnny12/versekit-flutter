@@ -153,6 +153,26 @@ class FilteredExplorerCatalog extends fakes.FakeCatalog {
   }
 }
 
+class DualSourceCatalog extends fakes.FakeCatalog {
+  final publicCharacter = fakes.character.copyWith(
+    id: 1,
+    name: 'Public Rick',
+    status: 'Dead',
+    origin: 'unknown',
+    location: '',
+    episodes: const ['https://rickandmortyapi.com/api/episode/7'],
+  );
+  @override
+  Future<Either<Failure, CatalogPage>> search(
+    String query,
+    String status,
+    int page,
+  ) async => Right(CatalogPage(characters: [publicCharacter], hasNext: false));
+  @override
+  Future<Either<Failure, Character>> get(int id) async =>
+      Right(publicCharacter);
+}
+
 class CountingCatalog extends fakes.PagedCatalog {
   int calls = 0;
   @override
@@ -2032,7 +2052,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ocultar ficha completa'), findsOneWidget);
     expect(find.text('Con vida · Humano'), findsOneWidget);
-    expect(find.text('Origen: Earth'), findsOneWidget);
+    expect(find.text('Origen: Earth'), findsNothing);
+    expect(find.text('Origen'), findsOneWidget);
+    expect(find.text('Earth'), findsWidgets);
     expect(
       find.textContaining('Datos disponibles sin conexión'),
       findsOneWidget,
@@ -2321,6 +2343,12 @@ void main() {
       'Rick Two',
     );
     expect(find.text('Investigar con Copilot'), findsOneWidget);
+    await tester.tap(find.text('Investigar con Copilot'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Ficha seleccionada · Catálogo público'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('delayed result return preserves a new user focus', (
@@ -2415,6 +2443,10 @@ void main() {
     await tester.tap(find.text('Investigar con Copilot'));
     await tester.pumpAndSettle();
     expect(find.text('Contexto: Rick'), findsOneWidget);
+    expect(
+      find.textContaining('Ficha seleccionada · Expediente guardado'),
+      findsOneWidget,
+    );
     expect(find.text('Rick · Con vida · Humano'), findsNothing);
     await tester.tap(find.text('¿En qué episodios aparece?'));
     await tester.pumpAndSettle();
@@ -2498,6 +2530,200 @@ void main() {
       await signIn;
       await tester.pumpAndSettle();
       expect(find.text('Contexto: Rick'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'offline Atlas subject labels saved facts, summary and episodes',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+            catalogRepositoryProvider.overrideWith(
+              (ref) => DualSourceCatalog(),
+            ),
+            knownOfflineProvider.overrideWithValue(() async => true),
+            publicConnectionProvider.overrideWith(
+              () => ForcedConnection(ConnectivityState.offline),
+            ),
+          ],
+          child: const VerseKitApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rick'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Investigar con Copilot'),
+        -200,
+        scrollable: find
+            .descendant(
+              of: find.byType(DetailScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.text('Investigar con Copilot'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Consultar datos'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Fuente: Expediente guardado'),
+        findsOneWidget,
+      );
+      final field = find.widgetWithText(TextField, 'Consulta de investigación');
+      await tester.scrollUntilVisible(
+        field,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(field, 'Resume este personaje');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('Resumen · Expediente guardado'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.textContaining('Resumen · Expediente guardado'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('¿En qué episodios aparece?'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('¿En qué episodios aparece?'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('Episodios · Expediente guardado'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.textContaining('Episodios · Expediente guardado'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Explorer A2UI result remains public even when the same ID is saved',
+    (tester) async {
+      final catalog = DualSourceCatalog();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+            catalogRepositoryProvider.overrideWith((ref) => catalog),
+            knownOfflineProvider.overrideWithValue(() async => true),
+            publicConnectionProvider.overrideWith(
+              () => ForcedConnection(ConnectivityState.offline),
+            ),
+          ],
+          child: const VerseKitApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explorar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Abrir Copilot'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ver resultados de esta búsqueda'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Public Rick · Fallecido · Humano'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Public Rick · Fallecido · Humano'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Ver ficha completa'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(DetailScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.text('Ver ficha completa'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Última ubicación conocida'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Origen'), findsOneWidget);
+      expect(find.text('Desconocido'), findsNWidgets(2));
+      await tester.scrollUntilVisible(
+        find.text('Investigar con Copilot'),
+        -200,
+        scrollable: find
+            .descendant(
+              of: find.byType(DetailScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.text('Investigar con Copilot'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Consultar datos'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Fuente: Catálogo público'), findsOneWidget);
+      final field = find.widgetWithText(TextField, 'Consulta de investigación');
+      await tester.scrollUntilVisible(
+        field,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(field, 'Resume este personaje');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('Resumen · Catálogo público'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Resumen · Catálogo público'), findsOneWidget);
+      expect(find.textContaining('Public Rick: Fallecido'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('¿En qué episodios aparece?'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('¿En qué episodios aparece?'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('Episodios · Catálogo público'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.textContaining('Episodios · Catálogo público'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Abrir ficha'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Abrir ficha'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Investigar con Copilot'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Investigar con Copilot'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Ficha seleccionada · Catálogo público'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -2612,10 +2838,7 @@ void main() {
       expect(find.text('Contexto: Rick'), findsOneWidget);
       await tester.tap(find.text('Consultar datos'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Fuente: ficha del catálogo público'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Fuente: Catálogo público'), findsOneWidget);
       await tester.tap(find.byTooltip('Quitar contexto'));
       await tester.pumpAndSettle();
       expect(find.text('Contexto: Rick'), findsNothing);

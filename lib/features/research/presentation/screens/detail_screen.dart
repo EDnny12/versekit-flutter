@@ -10,6 +10,7 @@ import '../../domain/entities/character.dart';
 import '../../domain/entities/public_catalog_safety.dart';
 import 'related_characters_screen.dart';
 import '../providers/research_providers.dart';
+import '../models/character_source.dart';
 import '../widgets/research_content.dart';
 import '../widgets/character_portrait.dart';
 import '../providers/portrait_provider.dart';
@@ -19,11 +20,13 @@ class DetailScreen extends ConsumerStatefulWidget {
     super.key,
     required this.character,
     required this.profileId,
+    this.source = CharacterSource.publicCatalog,
     this.onCopilot,
     this.onOpenRelated,
   });
   final Character character;
   final int profileId;
+  final CharacterSource source;
   final VoidCallback? onCopilot;
   final void Function(Character)? onOpenRelated;
   @override
@@ -200,10 +203,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         ),
         const SizedBox(height: 8),
         Text('${displayStatus(c.status)} · ${displaySpecies(c.species)}'),
-        if (c.origin.isNotEmpty &&
-            c.origin.toLowerCase() != 'unknown' &&
-            c.origin.toLowerCase() != 'desconocido')
-          Text('Origen: ${c.origin}'),
+        if (!expanded &&
+            displayCatalogName(c.origin).toLowerCase() != 'desconocido')
+          Text('Origen: ${displayCatalogName(c.origin)}'),
         const SizedBox(height: 12),
         Text(
           savedAt == null
@@ -286,15 +288,20 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               children: [
                 if (c.type.isNotEmpty) _row('Tipo', c.type),
                 _row('Género', displayGender(c.gender)),
-                _row('Última ubicación conocida', c.location),
+                _row('Origen', displayCatalogName(c.origin)),
+                _row(
+                  'Última ubicación conocida',
+                  displayCatalogName(c.location),
+                ),
                 _row('Episodios', '${c.episodes.length} participaciones'),
                 for (final episode in c.episodes)
                   _row(
                     'Episodio',
                     Uri.tryParse(episode)?.pathSegments.lastOrNull ?? episode,
                   ),
-                const ListTile(
-                  title: Text('Fuente: catálogo público Rick and Morty API'),
+                ListTile(
+                  title: Text('Fuente de esta ficha: ${widget.source.label}'),
+                  subtitle: const Text('Fuente original: Rick and Morty API'),
                 ),
               ],
             ),

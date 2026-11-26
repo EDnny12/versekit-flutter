@@ -211,4 +211,6 @@ String displayGender(String value) => switch (value.toLowerCase()) {
 };
 
 String displayCatalogName(String value) =>
-    value.trim().toLowerCase() == 'unknown' ? 'Desconocido' : value;
+    value.trim().isEmpty || value.trim().toLowerCase() == 'unknown'
+    ? 'Desconocido'
+    : value;

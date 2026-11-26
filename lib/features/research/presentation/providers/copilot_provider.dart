@@ -13,6 +13,7 @@ import 'local_model_status_provider.dart';
 import '../../domain/use_cases/interpret_copilot.dart';
 import '../../domain/use_cases/research_use_cases.dart';
 import 'research_providers.dart';
+import '../models/character_source.dart';
 import '../widgets/research_content.dart'
     show displayStatus, displaySpecies, displayCatalogName;
 
@@ -195,7 +196,10 @@ class CopilotController extends _$CopilotController {
     );
   }
 
-  void subjectSummary(Character subject) {
+  void subjectSummary(
+    Character subject, [
+    CharacterSource source = CharacterSource.publicCatalog,
+  ]) {
     if (_generationActive) {
       ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
     }
@@ -215,11 +219,14 @@ class CopilotController extends _$CopilotController {
       summary:
           '${subject.name}: ${displayStatus(subject.status)} · ${displaySpecies(subject.species)}. Origen: ${displayCatalogName(subject.origin)}. Ubicación: ${displayCatalogName(subject.location)}.',
       surfaceRevision: state.surfaceRevision + 1,
-      message: 'Asistente por reglas · Resumen · Ficha seleccionada',
+      message: 'Asistente por reglas · Resumen · ${source.label}',
     );
   }
 
-  void subjectEpisodes(Character subject) {
+  void subjectEpisodes(
+    Character subject, [
+    CharacterSource source = CharacterSource.publicCatalog,
+  ]) {
     if (_generationActive) {
       ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
     }
@@ -261,7 +268,7 @@ class CopilotController extends _$CopilotController {
           ? '${subject.name}: no hay episodios verificables en esta ficha.'
           : '${subject.name} aparece en los episodios registrados en el catálogo, números: ${episodes.join(', ')}.',
       surfaceRevision: state.surfaceRevision + 1,
-      message: 'Asistente por reglas · Episodios · Ficha seleccionada',
+      message: 'Asistente por reglas · Episodios · ${source.label}',
     );
   }
 

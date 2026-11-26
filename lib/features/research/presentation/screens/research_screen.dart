@@ -14,6 +14,7 @@ import '../providers/copilot_provider.dart';
 import '../../domain/entities/research_models.dart';
 import '../../domain/entities/character.dart';
 import 'copilot_screen.dart';
+import '../models/character_source.dart';
 import 'login_screen.dart';
 import 'detail_screen.dart';
 import 'home_screen.dart';
@@ -190,7 +191,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     return mounted && controller.effectsAllowed(epoch, id);
   }
 
-  Future<void> _open(Character c) async {
+  Future<void> _open(Character c, CharacterSource source) async {
     final current = ref.read(researchControllerProvider).value;
     if (current?.profile == null || current!.signingOut) return;
     final id = current.profile!.id;
@@ -211,8 +212,10 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     Widget builder(BuildContext context) => DetailScreen(
       character: c,
       profileId: id,
-      onCopilot: () => _openCopilot(subject: c),
-      onOpenRelated: _open,
+      source: source,
+      onCopilot: () => _openCopilot(subject: c, subjectSource: source),
+      onOpenRelated: (character) =>
+          _open(character, CharacterSource.publicCatalog),
     );
     final PageRoute<void> route =
         Theme.of(context).platform == TargetPlatform.iOS
@@ -229,7 +232,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     }
   }
 
-  void _openCopilot({Character? subject}) {
+  void _openCopilot({Character? subject, CharacterSource? subjectSource}) {
     final activeProfileId = profile?.id;
     if (activeProfileId == null || model.signingOut) return;
     searchFocus.unfocus();
@@ -263,6 +266,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
             onOpen: _open,
             contextLabel: label,
             subject: subject,
+            subjectSource: subjectSource,
             explorer: explorer,
           ),
         ),
@@ -281,12 +285,14 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     }
     final local = saved.where((e) => e.character.id == last).firstOrNull;
     if (local != null) {
-      await _open(local.character);
+      await _open(local.character, CharacterSource.savedArchive);
       return;
     }
     try {
       final c = await controller.getCharacter(last);
-      if (_effectsAllowed(epoch, id) && c != null) await _open(c);
+      if (_effectsAllowed(epoch, id) && c != null) {
+        await _open(c, CharacterSource.publicCatalog);
+      }
     } catch (_) {
       if (mounted && _effectsAllowed(epoch, id)) {
         setState(() => tab = 2);
@@ -351,17 +357,20 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     final pages = [
       HomeScreen(
         onContinue: _continue,
-        onOpen: _open,
+        onOpen: (character) => _open(character, CharacterSource.savedArchive),
         onNavigate: (i) => setState(() => tab = i),
       ),
       ExploreScreen(
-        onOpen: _open,
+        onOpen: (character) => _open(character, CharacterSource.publicCatalog),
         focusNode: searchFocus,
         scrollController: exploreScroll,
         onQueryChanged: _queryChanged,
         onSearch: _search,
       ),
-      ArchiveScreen(onOpen: _open, onExplore: () => setState(() => tab = 1)),
+      ArchiveScreen(
+        onOpen: (character) => _open(character, CharacterSource.savedArchive),
+        onExplore: () => setState(() => tab = 1),
+      ),
     ];
     final destinations = const [
       NavigationDestination(
@@ -549,6 +558,7 @@ class _CopilotTab extends ConsumerWidget {
     required this.onOpen,
     this.contextLabel,
     this.subject,
+    this.subjectSource,
     this.explorer,
   });
   final int routeId;
@@ -556,8 +566,9 @@ class _CopilotTab extends ConsumerWidget {
   final int epoch;
   final String? contextLabel;
   final Character? subject;
+  final CharacterSource? subjectSource;
   final ExplorerContext? explorer;
-  final Future<void> Function(Character) onOpen;
+  final Future<void> Function(Character, CharacterSource) onOpen;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(
@@ -581,6 +592,19 @@ class _CopilotTab extends ConsumerWidget {
       routeId: routeId,
       contextLabel: contextLabel?.isEmpty == true ? null : contextLabel,
       subject: subject,
+      subjectSource: subjectSource ?? CharacterSource.publicCatalog,
+      onOpenSubject: (character) async {
+        if (!ref
+            .read(researchControllerProvider.notifier)
+            .effectsAllowed(epoch, profileId)) {
+          return;
+        }
+        if (subject != null &&
+            subject!.id == character.id &&
+            subjectSource != null) {
+          await onOpen(subject!, subjectSource!);
+        }
+      },
       explorer: explorer,
       key: ValueKey('copilot-${value.$1}-$routeId'),
       characters: value.$2.map((d) => d.character).toList(),
@@ -593,22 +617,20 @@ class _CopilotTab extends ConsumerWidget {
                 .effectsAllowed(epoch, profileId)) {
           return;
         }
-        if (subject?.id == character.id) {
-          await onOpen(subject!);
-          return;
-        }
         final result = ref.read(
           copilotControllerProvider(value.$1!, routeId: routeId),
         );
         if (result.publicResults &&
             result.matches?.any((c) => c.id == character.id) == true) {
-          await onOpen(character);
+          await onOpen(character, CharacterSource.publicCatalog);
           return;
         }
         final member = current!.saved
             .where((d) => d.character.id == character.id)
             .firstOrNull;
-        if (member != null) await onOpen(member.character);
+        if (member != null) {
+          await onOpen(member.character, CharacterSource.savedArchive);
+        }
       },
     );
   }

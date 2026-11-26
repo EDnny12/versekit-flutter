@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/copilot_provider.dart';
 import '../providers/local_model_status_provider.dart';
+import '../models/character_source.dart';
 
 import '../../domain/entities/character.dart';
 import '../widgets/local_result_surface.dart';
@@ -34,6 +35,8 @@ class CopilotScreen extends ConsumerStatefulWidget {
     required this.onOpen,
     this.contextLabel,
     this.subject,
+    this.subjectSource = CharacterSource.publicCatalog,
+    this.onOpenSubject,
     this.explorer,
   });
   final int profileId;
@@ -42,6 +45,8 @@ class CopilotScreen extends ConsumerStatefulWidget {
   final FutureOr<void> Function(Character) onOpen;
   final String? contextLabel;
   final Character? subject;
+  final CharacterSource subjectSource;
+  final FutureOr<void> Function(Character)? onOpenSubject;
   final ExplorerContext? explorer;
   @override
   ConsumerState<CopilotScreen> createState() => _CopilotScreenState();
@@ -70,6 +75,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.explorer != widget.explorer ||
         oldWidget.subject != widget.subject ||
+        oldWidget.subjectSource != widget.subjectSource ||
         oldWidget.contextLabel != widget.contextLabel ||
         oldWidget.profileId != widget.profileId ||
         oldWidget.routeId != widget.routeId) {
@@ -216,13 +222,13 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
         widget.subject != null &&
         RegExp(r'^[¿? ]*(resume este personaje|resumen del personaje)[?.! ]*$')
             .hasMatch(normalized)) {
-      controller.subjectSummary(widget.subject!);
+      controller.subjectSummary(widget.subject!, widget.subjectSource);
     } else if (!contextRemoved &&
         widget.subject != null &&
         RegExp(
           r'^[¿? ]*(en que episodios aparece|muestrame sus episodios)[?.! ]*$',
         ).hasMatch(normalized.replaceAll('é', 'e').replaceAll('á', 'a'))) {
-      controller.subjectEpisodes(widget.subject!);
+      controller.subjectEpisodes(widget.subject!, widget.subjectSource);
     } else {
       controller.submit(input.text, widget.characters);
     }
@@ -368,7 +374,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                         routeId: widget.routeId,
                       ).notifier,
                     )
-                    .subjectEpisodes(widget.subject!),
+                    .subjectEpisodes(widget.subject!, widget.subjectSource),
               ),
             ),
             Card(
@@ -376,8 +382,8 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                 children: [
                   ListTile(
                     title: Text(widget.subject!.name),
-                    subtitle: const Text(
-                      'Ficha seleccionada · contexto de esta vista',
+                    subtitle: Text(
+                      'Ficha seleccionada · ${widget.subjectSource.label}',
                     ),
                   ),
                   OverflowBar(
@@ -393,7 +399,10 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                         ),
                       ),
                       TextButton(
-                        onPressed: () => widget.onOpen(widget.subject!),
+                        onPressed: () =>
+                            (widget.onOpenSubject ?? widget.onOpen)(
+                              widget.subject!,
+                            ),
                         child: const Text('Abrir ficha'),
                       ),
                     ],
@@ -404,7 +413,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                         '${displayStatus(widget.subject!.status)} · ${displaySpecies(widget.subject!.species)}',
                       ),
                       subtitle: Text(
-                        'Origen: ${displayCatalogName(widget.subject!.origin)}\nUbicación: ${displayCatalogName(widget.subject!.location)}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ficha del catálogo público',
+                        'Origen: ${displayCatalogName(widget.subject!.origin)}\nUbicación: ${displayCatalogName(widget.subject!.location)}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ${widget.subjectSource.label}',
                       ),
                     ),
                 ],
