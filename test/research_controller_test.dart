@@ -162,6 +162,62 @@ class PortraitStateLocal extends FakeLocal {
       ]);
 }
 
+class SerializedSlotLocal extends FakeLocal implements AtlasSlotProjection {
+  final gate = Completer<void>();
+  final calls = <String>[];
+  final records = List.generate(
+    12,
+    (i) => Dossier(
+      character: character.copyWith(id: i + 1, name: 'C$i'),
+      savedAt: 'saved$i',
+      atlasSlot: i,
+    ),
+  );
+  @override
+  Future<Either<Failure, List<Dossier>>> dossiers(int profile) async =>
+      Right(List.of(records));
+  @override
+  Future<Either<Failure, void>> remove(int profile, int id) async {
+    calls.add('remove$id');
+    if (calls.length == 1) await gate.future;
+    final removed = records.firstWhere((d) => d.character.id == id);
+    records.remove(removed);
+    final overflow = records.where((d) => d.atlasSlot! >= 10).toList()
+      ..sort((a, b) => a.atlasSlot!.compareTo(b.atlasSlot!));
+    if (removed.atlasSlot! < 10 && overflow.isNotEmpty) {
+      final index = records.indexOf(overflow.first);
+      records[index] = overflow.first.copyWith(atlasSlot: removed.atlasSlot);
+    }
+    return const Right(null);
+  }
+
+  @override
+  Future<Either<Failure, Dossier>> save(int profile, Character value) async {
+    calls.add('save${value.id}');
+    final used = records.map((d) => d.atlasSlot).toSet();
+    var slot = 0;
+    while (used.contains(slot)) {
+      slot++;
+    }
+    final dossier = Dossier(character: value, savedAt: 'new', atlasSlot: slot);
+    records.add(dossier);
+    return Right(dossier);
+  }
+}
+
+class StaleProjectionLocal extends SerializedSlotLocal {
+  Completer<Either<Failure, List<Dossier>>>? nextRead;
+  @override
+  Future<Either<Failure, List<Dossier>>> dossiers(int profile) {
+    final pending = nextRead;
+    if (pending != null) {
+      nextRead = null;
+      return pending.future;
+    }
+    return super.dossiers(profile);
+  }
+}
+
 class OrderedContextLocal extends FakeLocal {
   final writes = <(int?, String?)>[];
   final first = Completer<Either<Failure, void>>();
@@ -181,6 +237,84 @@ class OrderedContextLocal extends FakeLocal {
 }
 
 void main() {
+  test(
+    'a stale refresh cannot overwrite a committed slot projection',
+    () async {
+      final local = StaleProjectionLocal();
+      local.gate.complete();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => local),
+          catalogRepositoryProvider.overrideWith((ref) => FakeCatalog()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final sub = container.listen(researchControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(researchControllerProvider.future);
+      final controller = container.read(researchControllerProvider.notifier);
+      final stale = List<Dossier>.of(local.records);
+      local.nextRead = Completer();
+      final completer = local.nextRead!;
+      final refresh = controller.refreshSaved(1);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        await controller.toggleDossier(1, local.records.first.character, true),
+        isTrue,
+      );
+      completer.complete(Right(stale));
+      await refresh;
+      final actual = container.read(researchControllerProvider).value!.saved;
+      expect(actual.any((d) => d.character.id == 1), isFalse);
+      expect(actual.firstWhere((d) => d.character.id == 11).atlasSlot, 0);
+    },
+  );
+
+  for (final secondIsSave in [false, true]) {
+    test(
+      'dossier commits serialize and project authoritative slots, save=$secondIsSave',
+      () async {
+        final local = SerializedSlotLocal();
+        final container = ProviderContainer(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => local),
+            catalogRepositoryProvider.overrideWith((ref) => FakeCatalog()),
+          ],
+        );
+        addTearDown(container.dispose);
+        final sub = container.listen(researchControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await container.read(researchControllerProvider.future);
+        final controller = container.read(researchControllerProvider.notifier);
+        final first = controller.toggleDossier(
+          1,
+          local.records.first.character,
+          true,
+        );
+        final secondCharacter = secondIsSave
+            ? character.copyWith(id: 99)
+            : local.records[1].character;
+        final second = controller.toggleDossier(
+          1,
+          secondCharacter,
+          !secondIsSave,
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(local.calls, ['remove1']);
+        local.gate.complete();
+        expect(await first, isTrue);
+        expect(await second, isTrue);
+        expect(local.calls, ['remove1', secondIsSave ? 'save99' : 'remove2']);
+        final actual = container.read(researchControllerProvider).value!.saved;
+        expect(
+          {for (final d in actual) d.character.id: d.atlasSlot},
+          {for (final d in local.records) d.character.id: d.atlasSlot},
+        );
+        expect(actual.map((d) => d.atlasSlot).toSet().length, actual.length);
+      },
+    );
+  }
+
   test(
     'portrait readiness updates only the matching save generation',
     () async {

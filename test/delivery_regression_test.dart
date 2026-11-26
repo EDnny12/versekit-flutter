@@ -49,6 +49,72 @@ class StatusLocal extends intelligence.FakeLocal {
 }
 
 void main() {
+  testWidgets('busy route cannot cancel a different route owner', (
+    tester,
+  ) async {
+    final cloud = intelligence.ModelLedCloud()
+      ..pendingPublic = Completer<void>();
+    final router = RouteComposition(cloud, intelligence.FakeLocal());
+    final a = Object(), b = Object();
+    final query = PublicModelQuery.project(
+      'En el catálogo público compara Rick Sanchez y Morty Smith',
+    )!;
+    Future<PublicQueryOutcome> run(Object owner) => router.queryPublic(
+      owner: owner,
+      preferences: const IntelligencePreferences(
+        mode: IntelligenceMode.cloud,
+        cloudConsent: true,
+      ),
+      online: true,
+      query: query,
+      read: (_, _) async => [intelligence.rick, intelligence.morty],
+      allowed: () => true,
+    );
+    final first = run(a);
+    await tester.pump();
+    await run(b);
+    router.cancel(owner: b);
+    await tester.pump();
+    expect(cloud.cancellations, 0);
+    router.cancel(owner: a);
+    await tester.pump();
+    expect(cloud.cancellations, 1);
+    cloud.pendingPublic!.complete();
+    await first;
+  });
+
+  test('settings invalidate every active route only for its profile', () async {
+    final repository = intelligence.PreferenceLocal();
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => repository),
+      ],
+    );
+    addTearDown(container.dispose);
+    final one = copilotControllerProvider(1, routeId: 100);
+    final two = copilotControllerProvider(1, routeId: 101);
+    final other = copilotControllerProvider(2, routeId: 102);
+    final subscriptions = [
+      for (final p in [one, two, other]) container.listen(p, (_, _) {}),
+    ];
+    addTearDown(() {
+      for (final sub in subscriptions) {
+        sub.close();
+      }
+    });
+    container.read(one.notifier).subjectSummary(intelligence.rick);
+    container.read(two.notifier).subjectSummary(intelligence.morty);
+    container.read(other.notifier).subjectSummary(intelligence.rick);
+    await container.read(intelligenceSettingsProvider(1).future);
+    await container
+        .read(intelligenceSettingsProvider(1).notifier)
+        .savePreferences(
+          const IntelligencePreferences(mode: IntelligenceMode.rules),
+        );
+    expect(container.read(one).summary, isNull);
+    expect(container.read(two).summary, isNull);
+    expect(container.read(other).summary, isNotNull);
+  });
   for (final scenario in [
     (
       platform: TargetPlatform.android,

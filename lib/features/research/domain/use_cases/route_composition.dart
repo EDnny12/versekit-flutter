@@ -26,10 +26,14 @@ class RouteComposition {
   final LocalIntelligenceRepository local;
   bool _busy = false;
   void Function()? _cancelCurrent;
+  Object? _activeOwner;
 
-  void cancel() => _cancelCurrent?.call();
+  void cancel({Object? owner}) {
+    if (owner == null || identical(owner, _activeOwner)) _cancelCurrent?.call();
+  }
 
   Future<RoutedComposition?> execute({
+    Object? owner,
     required IntelligencePreferences preferences,
     required bool publicData,
     required bool online,
@@ -67,6 +71,7 @@ class RouteComposition {
       }
     }
 
+    _activeOwner = owner;
     _cancelCurrent = stop;
     Future<RoutedComposition?> run() async {
       if (useCloud && isAllowed()) {
@@ -128,6 +133,7 @@ class RouteComposition {
   }
 
   Future<PublicQueryOutcome> queryPublic({
+    Object? owner,
     required IntelligencePreferences preferences,
     required bool online,
     required PublicModelQuery query,
@@ -151,6 +157,7 @@ class RouteComposition {
       unawaited(cloud.cancel().catchError((Object _) {}));
     }
 
+    _activeOwner = owner;
     _cancelCurrent = stop;
     final work = Future<PublicModelResult?>.sync(
       () =>
@@ -182,6 +189,7 @@ class RouteComposition {
   }
 
   Future<CopilotRequest?> interpretLocal({
+    Object? owner,
     required IntelligencePreferences preferences,
     required String prompt,
     required bool Function() allowed,
@@ -202,6 +210,7 @@ class RouteComposition {
       unawaited(local.cancel().catchError((Object _) {}));
     }
 
+    _activeOwner = owner;
     _cancelCurrent = stop;
     final work = Future<CopilotRequest?>.sync(
       () => local.interpret(prompt, isAllowed),

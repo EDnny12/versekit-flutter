@@ -27,6 +27,8 @@ class ResearchApp extends ConsumerStatefulWidget {
   ConsumerState<ResearchApp> createState() => _ResearchAppState();
 }
 
+int _nextCopilotRouteId = 0;
+
 class _ResearchAppState extends ConsumerState<ResearchApp> {
   int tab = 0;
   Timer? debounce;
@@ -139,7 +141,12 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     final id = profile?.id;
     _notice.clear();
     // Invalidate the turn synchronously, before the storage sign-out awaits.
-    if (id != null) ref.invalidate(copilotControllerProvider(id));
+    if (id != null) {
+      invalidateCopilotForProfile(
+        ProviderScope.containerOf(context, listen: false),
+        id,
+      );
+    }
     final signOut = controller.signOut();
     final epoch = controller.effectEpoch;
     try {
@@ -200,18 +207,25 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
   }
 
   void _openCopilot({Character? subject}) {
+    final activeProfileId = profile?.id;
+    if (activeProfileId == null || model.signingOut) return;
     final label =
         subject?.name ??
         switch (tab) {
           0 => 'Atlas',
-          1 => 'Explorar',
+          1 => '',
           _ => 'Archivo',
         };
+    final routeId = ++_nextCopilotRouteId;
+    final epoch = controller.effectEpoch;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
           appBar: AppBar(title: const Text('Copilot')),
           body: _CopilotTab(
+            profileId: activeProfileId,
+            epoch: epoch,
+            routeId: routeId,
             onOpen: _open,
             contextLabel: label,
             subject: subject,
@@ -494,7 +508,17 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
 }
 
 class _CopilotTab extends ConsumerWidget {
-  const _CopilotTab({required this.onOpen, this.contextLabel, this.subject});
+  const _CopilotTab({
+    required this.routeId,
+    required this.profileId,
+    required this.epoch,
+    required this.onOpen,
+    this.contextLabel,
+    this.subject,
+  });
+  final int routeId;
+  final int profileId;
+  final int epoch;
   final String? contextLabel;
   final Character? subject;
   final void Function(Character) onOpen;
@@ -502,26 +526,43 @@ class _CopilotTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(
       researchControllerProvider.select(
-        (state) => (state.value?.profile?.id, state.value?.saved ?? const []),
+        (state) => (
+          state.value?.profile?.id,
+          state.value?.saved ?? const [],
+          state.value?.signingOut == true,
+        ),
       ),
     );
-    if (value.$1 == null) return const SizedBox.shrink();
+    if (value.$1 != profileId ||
+        value.$3 ||
+        !ref
+            .read(researchControllerProvider.notifier)
+            .effectsAllowed(epoch, profileId)) {
+      return const SizedBox.shrink();
+    }
     return CopilotScreen(
       profileId: value.$1!,
-      contextLabel: contextLabel,
+      routeId: routeId,
+      contextLabel: contextLabel?.isEmpty == true ? null : contextLabel,
       subject: subject,
-      key: ValueKey('copilot-${value.$1}'),
+      key: ValueKey('copilot-${value.$1}-$routeId'),
       characters: value.$2.map((d) => d.character).toList(),
       onOpen: (character) {
         final current = ref.read(researchControllerProvider).value;
-        if (current?.profile?.id != value.$1 || current?.signingOut == true) {
+        if (current?.profile?.id != value.$1 ||
+            current?.signingOut == true ||
+            !ref
+                .read(researchControllerProvider.notifier)
+                .effectsAllowed(epoch, profileId)) {
           return;
         }
         if (subject?.id == character.id) {
           onOpen(subject!);
           return;
         }
-        final result = ref.read(copilotControllerProvider(value.$1!));
+        final result = ref.read(
+          copilotControllerProvider(value.$1!, routeId: routeId),
+        );
         if (result.publicResults &&
             result.matches?.any((c) => c.id == character.id) == true) {
           onOpen(character);

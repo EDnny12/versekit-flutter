@@ -19,9 +19,9 @@ La persona investigadora abre VerseKit para reconocer lo que ha conservado, cont
 | Criterio | Evidencia esperada |
 | --- | --- |
 | A01 · Orientación y navegación | Tres destinos, guardados visibles desde el inicio, perfil en cabecera, acceso transversal a Copilot y búsqueda. Inspección en Android e iOS con texto ampliado. |
-| A02 · Constelación | Casos vacíos, con uno y con varios expedientes. Posición estable, nombre y retrato o sustituto, zoom acotado al combinar gestos y controles, desplazamiento, reinicio de vista y acceso por lista. Las líneas declaran pertenencia al archivo. |
+| A02 · Constelación | Casos vacíos, con uno y con varios expedientes. Cada ficha conserva su posición al guardar o quitar otra y al reabrir VerseKit. El mapa muestra hasta diez fichas y Archivo mantiene acceso a todas. Pellizco y botones comparten los mismos límites de zoom. Las líneas declaran pertenencia al archivo. |
 | A03 · Continuidad | Atlas, Archivo, Explorar y A2UI comparten las acciones de conservar o quitar una ficha. Abrir o cerrar una ficha conserva la selección, los filtros y el desplazamiento. Los personajes relacionados comparten la misma ruta. La última ficha se reconoce por nombre tras reiniciar, incluso si todavía no se guardó. |
-| A04 · Copilot e inteligencia | Contexto visible y removible, resultados A2UI sobre datos verificados, motor y fuente visibles. Consentimiento explícito, adaptable al estado real del dispositivo y respaldo local. |
+| A04 · Copilot e inteligencia | Contexto visible y removible, resultados A2UI sobre datos verificados, motor y fuente visibles. Al volver de una consulta sobre otra ficha, Copilot recupera el resultado de la vista anterior. Consentimiento explícito, opciones según el dispositivo y respaldo local. |
 | A05 · Offline y privacidad | Reinicio real en modo avión, archivos y retratos locales cuando existan, estado parcial explícito y aislamiento tras cambiar de investigador. Verificar que una respuesta tardía no actualice otro perfil. |
 | A06 · Plataforma y rendimiento | Barra iOS sin subrayados de diagnóstico, texto escalable y reducción de movimiento. Mantener controles Android adaptativos. Capturas y observación del APK y simulador, con mediciones vinculadas al entorno cuando estén disponibles. |
 

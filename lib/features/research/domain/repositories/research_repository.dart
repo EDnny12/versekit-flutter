@@ -13,6 +13,9 @@ abstract interface class CatalogRepository {
   Future<Either<Failure, Character>> get(int id);
 }
 
+/// Repository supplies authoritative persistent atlas slots in dossier reads.
+abstract interface class AtlasSlotProjection {}
+
 abstract interface class LocalRepository {
   Future<Either<Failure, Profile?>> activeProfile();
   Future<Either<Failure, Profile>> signIn(String phone);

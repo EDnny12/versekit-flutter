@@ -492,6 +492,179 @@ void main() {
     expect(transform.value.storage, orderedEquals(initial.storage));
   });
 
+  testWidgets('pinch and buttons share uniform scale and clamps', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: AtlasMap(characters: const [fakes.character], onOpen: (_) {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!;
+    final initial = controller.value.clone();
+    Future<void> pinch(double from, double to) async {
+      final center = tester.getCenter(find.byType(InteractiveViewer));
+      final a = await tester.startGesture(
+        center + Offset(-from, 0),
+        pointer: 1,
+      );
+      final b = await tester.startGesture(center + Offset(from, 0), pointer: 2);
+      await tester.pump();
+      await a.moveTo(center + Offset(-to, 0));
+      await b.moveTo(center + Offset(to, 0));
+      await tester.pump();
+      await a.up();
+      await b.up();
+      await tester.pumpAndSettle();
+    }
+
+    void uniform() {
+      expect(
+        controller.value.storage[0],
+        closeTo(controller.value.storage[5], .001),
+      );
+      expect(
+        controller.value.storage[0],
+        closeTo(controller.value.storage[10], .001),
+      );
+      expect(controller.value.storage[15], 1);
+    }
+
+    await tester.tap(find.byTooltip('Alejar'));
+    await tester.pump();
+    await pinch(50, 100);
+    expect(controller.value.storage[0], greaterThan(.8));
+    uniform();
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(find.byTooltip('Alejar'));
+      await tester.pump();
+    }
+    await pinch(100, 30);
+    expect(controller.value.storage[0], closeTo(.7, .001));
+    uniform();
+    await tester.tap(find.byTooltip('Centrar atlas'));
+    await tester.pump();
+    await pinch(100, 50);
+    expect(controller.value.storage[0], closeTo(.7, .001));
+    await tester.tap(find.byTooltip('Acercar'));
+    await tester.pump();
+    await pinch(50, 100);
+    expect(controller.value.storage[0], greaterThan(.875));
+    uniform();
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(find.byTooltip('Acercar'));
+      await tester.pump();
+    }
+    await pinch(40, 100);
+    expect(controller.value.storage[0], closeTo(2.5, .001));
+    uniform();
+    await tester.drag(find.byType(InteractiveViewer), const Offset(25, 15));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Centrar atlas'));
+    await tester.pump();
+    expect(controller.value.storage, orderedEquals(initial.storage));
+  });
+
+  for (final textScale in [1.0, 2.0]) {
+    testWidgets(
+      'atlas slots stay fixed and outer nodes remain reachable at $textScale',
+      (tester) async {
+        final opened = <int>[];
+        final characters = List.generate(
+          10,
+          (i) => fakes.character.copyWith(id: 100 - i, name: 'Node $i'),
+        );
+        Widget page(List<Character> items) => ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith(
+              (ref) async => fakes.FakeLocal(),
+            ),
+            knownOfflineProvider.overrideWithValue(() async => true),
+          ],
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: AtlasMap(
+                characters: items,
+                slots: {
+                  for (var i = 0; i < characters.length; i++)
+                    characters[i].id: i,
+                },
+                onOpen: (c) => opened.add(c.id),
+              ),
+            ),
+          ),
+        );
+        Finder node(int i) => find.bySemanticsLabel(RegExp('Abrir Node $i,'));
+        await tester.pumpWidget(page(characters.take(2).toList()));
+        await tester.pumpAndSettle();
+        final a = tester.getCenter(node(0)), b = tester.getCenter(node(1));
+        await tester.pumpWidget(page(characters));
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(node(0)), a);
+        expect(tester.getCenter(node(1)), b);
+        final rects = [for (var i = 0; i < 10; i++) tester.getRect(node(i))];
+        if (textScale == 1) {
+          final viewport = tester.getRect(find.byType(InteractiveViewer));
+          for (var i = 0; i < 3; i++) {
+            expect(
+              viewport.contains(rects[i].topLeft),
+              isTrue,
+              reason: 'node $i top',
+            );
+            expect(
+              viewport.contains(rects[i].bottomRight),
+              isTrue,
+              reason: 'node $i bottom',
+            );
+          }
+        }
+        for (var i = 0; i < rects.length; i++) {
+          for (var j = i + 1; j < rects.length; j++) {
+            expect(
+              rects[i].overlaps(rects[j]),
+              isFalse,
+              reason: '$i overlaps $j',
+            );
+          }
+        }
+        await tester.drag(
+          find.byType(InteractiveViewer),
+          Offset(0, 300 * (1 + (textScale - 1) * .24)),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(node(5));
+        await tester.pump();
+        expect(opened, contains(characters[5].id));
+        await tester.tap(find.byTooltip('Centrar atlas'));
+        await tester.pump();
+        await tester.pumpWidget(
+          page(characters.where((c) => c.id != characters[2].id).toList()),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(node(0)), a);
+        expect(tester.getCenter(node(1)), b);
+      },
+    );
+  }
+
   testWidgets('atlas opens a saved node and keeps the map after return', (
     tester,
   ) async {
@@ -1538,6 +1711,134 @@ void main() {
     expect(find.text('Investigar con Copilot'), findsOneWidget);
   });
 
+  testWidgets('nested Copilot routes retain their own turns', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Abrir Copilot'));
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Consulta de investigación');
+    await tester.enterText(field, 'Rick');
+    await tester.ensureVisible(find.text('Preguntar a Copilot'));
+    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.pumpAndSettle();
+    final editor = tester.widget<EditableText>(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+    );
+    expect(editor.focusNode.hasFocus, isFalse);
+    // Android Back can hide the IME while keeping the editor focused.
+    editor.focusNode.requestFocus();
+    await tester.pump();
+    expect(editor.focusNode.hasFocus, isTrue);
+    tester.testTextInput.hide();
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Rick · Con vida · Humano'),
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(CopilotScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text('Rick · Con vida · Humano'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Investigar con Copilot'));
+    await tester.tap(find.text('Investigar con Copilot'));
+    await tester.pumpAndSettle();
+    expect(find.text('Contexto: Rick'), findsOneWidget);
+    expect(find.text('Rick · Con vida · Humano'), findsNothing);
+    await tester.tap(find.text('¿En qué episodios aparece?'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('no hay episodios verificables'),
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(CopilotScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(
+      find.textContaining('no hay episodios verificables'),
+      findsOneWidget,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Rick · Con vida · Humano'),
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(CopilotScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Rick · Con vida · Humano'), findsOneWidget);
+    expect(editor.focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.textContaining('no hay episodios verificables'), findsNothing);
+  });
+
+  testWidgets(
+    'old Copilot route stays hidden across sign-out and same-profile sign-in',
+    (tester) async {
+      final catalog = fakes.FakeCatalog();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          catalogRepositoryProvider.overrideWith((ref) => catalog),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const VerseKitApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rick'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Investigar con Copilot'));
+      await tester.tap(find.text('Investigar con Copilot'));
+      await tester.pumpAndSettle();
+      expect(find.text('Contexto: Rick'), findsOneWidget);
+      final controller = container.read(researchControllerProvider.notifier);
+      await controller.signOut();
+      await tester.pumpAndSettle();
+      expect(find.text('Contexto: Rick'), findsNothing);
+      final signIn = controller.signIn('+525512345678', demoCode);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Contexto: Rick'), findsNothing);
+      for (final pending in catalog.pending.values) {
+        if (!pending.isCompleted) {
+          pending.complete(
+            const Right(CatalogPage(characters: [], hasNext: false)),
+          );
+        }
+      }
+      await signIn;
+      await tester.pumpAndSettle();
+      expect(find.text('Contexto: Rick'), findsNothing);
+    },
+  );
+
   testWidgets('Atlas shortcut shows deterministic offline readiness', (
     tester,
   ) async {
@@ -1815,8 +2116,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Rick');
     await tester.tap(find.text('Preguntar a Copilot'));
     await tester.pumpAndSettle();
-    expect(find.text('Rick · Alive · Human'), findsOneWidget);
-    await tester.tap(find.text('Rick · Alive · Human'));
+    expect(find.text('Rick · Con vida · Humano'), findsOneWidget);
+    await tester.tap(find.text('Rick · Con vida · Humano'));
     await tester.pump();
     expect(opened?.id, 1);
   });
@@ -1903,7 +2204,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -350));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Rick · Alive · Human'));
+    await tester.tap(find.text('Rick · Con vida · Humano'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar expediente'));
     await tester.pumpAndSettle();
@@ -1911,7 +2212,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Rick · Alive · Human'), findsNothing);
+    expect(find.text('Rick · Con vida · Humano'), findsNothing);
     expect(find.textContaining('No hay coincidencias'), findsOneWidget);
   });
   testWidgets(

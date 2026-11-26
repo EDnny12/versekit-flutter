@@ -4,6 +4,7 @@ import 'package:a2ui_flutter/basic_catalog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/entities/character.dart';
+import 'research_content.dart' show displayStatus, displaySpecies;
 
 class LocalResultSurface extends StatefulWidget {
   const LocalResultSurface({
@@ -65,7 +66,8 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
         {
           'id': 'label_${c.id}',
           'component': 'Text',
-          'text': '${c.name} · ${c.status} · ${c.species}',
+          'text':
+              '${c.name} · ${displayStatus(c.status)} · ${displaySpecies(c.species)}',
         },
       ],
     ];

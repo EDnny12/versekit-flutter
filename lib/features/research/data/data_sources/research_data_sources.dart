@@ -94,10 +94,38 @@ class LocalDataSource {
     final db = await factory.openDatabase(
       filename,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 4) {
             await db.execute('ALTER TABLE profiles ADD COLUMN last_name TEXT');
+          }
+          if (oldVersion < 5) {
+            await db.execute(
+              'ALTER TABLE dossiers ADD COLUMN atlas_slot INTEGER',
+            );
+            final rows = await db.query(
+              'dossiers',
+              columns: ['profile_id', 'character_id'],
+              orderBy: 'profile_id, saved_at, character_id',
+            );
+            var lastProfile = -1;
+            var slot = 0;
+            for (final row in rows) {
+              final profile = row['profile_id'] as int;
+              if (profile != lastProfile) {
+                lastProfile = profile;
+                slot = 0;
+              }
+              await db.update(
+                'dossiers',
+                {'atlas_slot': slot++},
+                where: 'profile_id = ? AND character_id = ?',
+                whereArgs: [profile, row['character_id']],
+              );
+            }
+            await db.execute(
+              'CREATE UNIQUE INDEX dossier_atlas_slots ON dossiers(profile_id, atlas_slot)',
+            );
           }
           if (oldVersion < 2) await _createIntelligencePreferences(db);
           if (oldVersion < 3) {
@@ -120,7 +148,10 @@ class LocalDataSource {
           await _createIntelligencePreferences(db);
           await _createPortraitGenerations(db);
           await db.execute(
-            'CREATE TABLE dossiers (profile_id INTEGER NOT NULL REFERENCES profiles(id), character_id INTEGER NOT NULL, snapshot TEXT NOT NULL, saved_at TEXT NOT NULL, portrait BLOB, generation INTEGER, PRIMARY KEY(profile_id, character_id))',
+            'CREATE TABLE dossiers (profile_id INTEGER NOT NULL REFERENCES profiles(id), character_id INTEGER NOT NULL, snapshot TEXT NOT NULL, saved_at TEXT NOT NULL, portrait BLOB, generation INTEGER, atlas_slot INTEGER NOT NULL, PRIMARY KEY(profile_id, character_id))',
+          );
+          await db.execute(
+            'CREATE UNIQUE INDEX dossier_atlas_slots ON dossiers(profile_id, atlas_slot)',
           );
         },
       ),
@@ -214,12 +245,13 @@ class LocalDataSource {
         String savedAt,
         int? generation,
         bool hasPortrait,
+        int? atlasSlot,
       })
     >
   >
   dossiers(int profile) async {
     final rows = await db.rawQuery(
-      'SELECT snapshot, saved_at, generation, portrait IS NOT NULL AS has_portrait FROM dossiers WHERE profile_id = ? ORDER BY saved_at DESC',
+      'SELECT snapshot, saved_at, generation, atlas_slot, portrait IS NOT NULL AS has_portrait FROM dossiers WHERE profile_id = ? ORDER BY saved_at DESC',
       [profile],
     );
     return rows
@@ -231,6 +263,7 @@ class LocalDataSource {
             savedAt: r['saved_at'] as String,
             generation: r['generation'] as int?,
             hasPortrait: r['has_portrait'] == 1,
+            atlasSlot: r['atlas_slot'] as int?,
           ),
         )
         .toList();
@@ -239,7 +272,7 @@ class LocalDataSource {
   Future<String> save(int profile, CharacterDto character) async =>
       (await saveWithGeneration(profile, character)).savedAt;
 
-  Future<({String savedAt, int generation})> saveWithGeneration(
+  Future<({String savedAt, int generation, int atlasSlot})> saveWithGeneration(
     int profile,
     CharacterDto character,
   ) async {
@@ -251,16 +284,37 @@ class LocalDataSource {
         where: 'id = ?',
         whereArgs: [generation],
       );
+      final slots = await txn.query(
+        'dossiers',
+        columns: ['character_id', 'atlas_slot'],
+        where: 'profile_id = ?',
+        whereArgs: [profile],
+      );
+      final existing = slots
+          .where((row) => row['character_id'] == character.id)
+          .firstOrNull;
+      final used = slots.map((row) => row['atlas_slot'] as int).toSet();
+      var slot = existing?['atlas_slot'] as int? ?? 0;
+      if (existing == null) {
+        while (used.contains(slot)) {
+          slot++;
+        }
+      }
       await txn.insert('dossiers', {
+        'atlas_slot': slot,
         'profile_id': profile,
         'character_id': character.id,
         'snapshot': character.encode(),
         'saved_at': savedAt,
         'generation': generation,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
-      return generation;
+      return (generation: generation, atlasSlot: slot);
     });
-    return (savedAt: savedAt, generation: generation);
+    return (
+      savedAt: savedAt,
+      generation: generation.generation,
+      atlasSlot: generation.atlasSlot,
+    );
   }
 
   Future<({int? generation, Uint8List? bytes})?> portrait(
@@ -322,11 +376,39 @@ class LocalDataSource {
       1;
 
   Future<void> remove(int profile, int character) async {
-    await db.delete(
-      'dossiers',
-      where: 'profile_id = ? AND character_id = ?',
-      whereArgs: [profile, character],
-    );
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'dossiers',
+        columns: ['atlas_slot'],
+        where: 'profile_id = ? AND character_id = ?',
+        whereArgs: [profile, character],
+      );
+      if (rows.isEmpty) return;
+      final slot = rows.single['atlas_slot'] as int;
+      await txn.delete(
+        'dossiers',
+        where: 'profile_id = ? AND character_id = ?',
+        whereArgs: [profile, character],
+      );
+      if (slot < 10) {
+        final overflow = await txn.query(
+          'dossiers',
+          columns: ['character_id'],
+          where: 'profile_id = ? AND atlas_slot >= 10',
+          whereArgs: [profile],
+          orderBy: 'atlas_slot',
+          limit: 1,
+        );
+        if (overflow.isNotEmpty) {
+          await txn.update(
+            'dossiers',
+            {'atlas_slot': slot},
+            where: 'profile_id = ? AND character_id = ?',
+            whereArgs: [profile, overflow.single['character_id']],
+          );
+        }
+      }
+    });
   }
 }
 

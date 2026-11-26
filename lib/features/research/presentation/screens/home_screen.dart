@@ -49,7 +49,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final state = ref.watch(researchControllerProvider).value;
     final saved = [...?state?.saved]
-      ..sort((a, b) => a.character.id.compareTo(b.character.id));
+      ..sort((a, b) {
+        final left = a.atlasSlot, right = b.atlasSlot;
+        if (left != null && right != null) return left.compareTo(right);
+        if (left != null) return -1;
+        if (right != null) return 1;
+        return a.character.id.compareTo(b.character.id);
+      });
     final connection = ref.watch(publicConnectionProvider);
     final phone = state?.profile?.phone ?? '';
     final entries = saved.take(10).toList();
@@ -116,6 +122,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           AtlasMap(
             characters: entries.map((e) => e.character).toList(),
             selectedId: selectedId,
+            slots: {
+              for (final entry in entries)
+                if (entry.atlasSlot != null)
+                  entry.character.id: entry.atlasSlot!,
+            },
             portraitReadyIds: entries
                 .where((d) => d.hasPortrait)
                 .map((d) => d.character.id)

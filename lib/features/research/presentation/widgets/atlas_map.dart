@@ -14,10 +14,12 @@ class AtlasMap extends StatefulWidget {
     required this.onOpen,
     this.selectedId,
     this.portraitReadyIds = const {},
+    this.slots = const {},
   });
   final List<Character> characters;
   final int? selectedId;
   final Set<int> portraitReadyIds;
+  final Map<int, int> slots;
   final void Function(Character) onOpen;
   @override
   State<AtlasMap> createState() => _AtlasMapState();
@@ -57,7 +59,7 @@ class _AtlasMapState extends State<AtlasMap> {
     final center = Offset(view.width / 2, view.height / 2);
     transform.value = Matrix4.identity()
       ..translateByDouble(center.dx, center.dy, 0, 1)
-      ..scaleByDouble(ratio, ratio, 1, 1)
+      ..scaleByDouble(ratio, ratio, ratio, 1)
       ..translateByDouble(-center.dx, -center.dy, 0, 1)
       ..multiply(transform.value);
   }
@@ -82,8 +84,8 @@ class _AtlasMapState extends State<AtlasMap> {
             final textHeight = MediaQuery.textScalerOf(context).scale(30);
             final spacing = math.max(1.0, (95 + textHeight) / 125);
             final size = Size(
-              math.max(constraints.maxWidth, 540 * spacing),
-              math.max(390, 540 * spacing),
+              math.max(constraints.maxWidth, 900 * spacing),
+              math.max(390, 900 * spacing),
             );
             final view = Size(constraints.maxWidth, constraints.maxHeight);
             if (viewport != view || canvasSize != size) {
@@ -93,29 +95,21 @@ class _AtlasMapState extends State<AtlasMap> {
                 if (mounted) reset();
               });
             }
-            final center = Offset(size.width / 2, size.height / 2);
-            Offset position(int index) {
-              if (widget.characters.length <= 2) {
-                final angle = index == 0 ? -2.5 : .48;
-                return center +
-                    Offset(
-                      math.cos(angle) * 112 * spacing,
-                      math.sin(angle) * 112 * spacing * .775,
-                    );
-              }
-              final inner = index < 3;
-              final slot = inner ? index : index - 3;
-              final slots = inner ? (widget.characters.length == 2 ? 2 : 3) : 7;
-              final angle = -math.pi / 2 + 2 * math.pi * slot / slots;
-              final radius = (inner ? 112.0 : 220.0) * spacing;
+            final center = Offset(size.width / 2, size.height / 2 + 2);
+            Offset position(int slot) {
+              final inner = slot < 5;
+              const order = [0, 1, 4, 2, 3];
+              final angle = -math.pi / 2 + 2 * math.pi * order[slot % 5] / 5;
+              final radius = (inner ? 140.0 : 350.0) * spacing;
               return center +
-                  Offset(
-                    math.cos(angle) * radius,
-                    math.sin(angle) * radius * .775,
-                  );
+                  Offset(math.cos(angle) * radius, math.sin(angle) * radius);
             }
 
-            final positions = List.generate(widget.characters.length, position);
+            final positions = List.generate(
+              widget.characters.length,
+              (index) =>
+                  position(widget.slots[widget.characters[index].id] ?? index),
+            );
             return Stack(
               children: [
                 InteractiveViewer(
@@ -239,7 +233,9 @@ class _Node extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Text(
-              portraitReady ? 'Retrato offline' : 'Retrato pendiente',
+              portraitReady ? 'Retrato listo' : 'Sin retrato',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall,
             ),
             Text(
@@ -267,12 +263,12 @@ class _Rails extends CustomPainter {
       ..color = const Color(0x774b727b)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
-    for (final radius in [112.0, 220.0]) {
+    for (final radius in [140.0, 350.0]) {
       canvas.drawOval(
         Rect.fromCenter(
           center: center,
-          width: radius * 2,
-          height: radius * 1.55,
+          width: radius * 2 * spacing,
+          height: radius * 2 * spacing,
         ),
         guide,
       );

@@ -59,6 +59,7 @@ class CatalogRepositoryImpl implements CatalogRepository {
 class LocalRepositoryImpl
     implements
         LocalRepository,
+        AtlasSlotProjection,
         IntelligencePreferencesRepository,
         PortraitRepository {
   LocalRepositoryImpl(this.source, {http.Client Function()? portraitClient})
@@ -276,6 +277,7 @@ class LocalRepositoryImpl
             savedAt: d.savedAt,
             generation: d.generation,
             hasPortrait: d.hasPortrait,
+            atlasSlot: d.atlasSlot,
           ),
         )
         .toList(),
@@ -291,6 +293,7 @@ class LocalRepositoryImpl
           character: character,
           savedAt: result.savedAt,
           generation: result.generation,
+          atlasSlot: result.atlasSlot,
         );
       });
   @override

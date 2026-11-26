@@ -11,6 +11,142 @@ import 'package:versekit/features/research/data/repositories/research_repository
 import 'package:versekit/features/research/domain/use_cases/research_use_cases.dart';
 
 void main() {
+  for (final version in [3, 4]) {
+    test('v$version migration retains portraits and assigns deterministic slots', () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('versekit-v$version-');
+      final filename = path.join(dir.path, 'test.db');
+      const c = Character(
+        id: 1,
+        name: 'One',
+        status: 'Alive',
+        species: 'Human',
+        type: '',
+        gender: '',
+        origin: '',
+        location: '',
+        image: '',
+        episodes: [],
+      );
+      try {
+        final old = await databaseFactoryFfi.openDatabase(
+          filename,
+          options: OpenDatabaseOptions(
+            version: version,
+            onCreate: (db, _) async {
+              await db.execute(
+                'CREATE TABLE profiles (id INTEGER PRIMARY KEY, phone TEXT NOT NULL UNIQUE, query TEXT NOT NULL DEFAULT "", status TEXT NOT NULL DEFAULT "", last_id INTEGER${version == 4 ? ', last_name TEXT' : ''})',
+              );
+              await db.execute(
+                'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)',
+              );
+              await db.execute(
+                'CREATE TABLE intelligence_preferences (profile_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, cloud_consent INTEGER NOT NULL)',
+              );
+              await db.execute(
+                'CREATE TABLE portrait_generations (id INTEGER PRIMARY KEY AUTOINCREMENT)',
+              );
+              await db.execute(
+                'CREATE TABLE dossiers (profile_id INTEGER NOT NULL, character_id INTEGER NOT NULL, snapshot TEXT NOT NULL, saved_at TEXT NOT NULL, portrait BLOB, generation INTEGER, PRIMARY KEY(profile_id, character_id))',
+              );
+              await db.insert('profiles', {'id': 1, 'phone': 'one'});
+              await db.insert('dossiers', {
+                'profile_id': 1,
+                'character_id': 1,
+                'snapshot': CharacterDto.fromEntity(c).encode(),
+                'saved_at': 'a',
+                'portrait': Uint8List.fromList([1, 2]),
+                'generation': 7,
+              });
+            },
+          ),
+        );
+        await old.close();
+        final source = await LocalDataSource.openAt(
+          filename,
+          databaseFactoryFfi,
+        );
+        expect((await source.dossiers(1)).single.atlasSlot, 0);
+        expect((await source.dossiers(1)).single.hasPortrait, isTrue);
+        expect(
+          (await source.portrait(1, 1))?.bytes,
+          Uint8List.fromList([1, 2]),
+        );
+        await source.db.close();
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    });
+  }
+
+  test(
+    'atlas slots survive inserts, promotion, and SQLite reopen per profile',
+    () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('versekit-slots-');
+      final filename = path.join(dir.path, 'test.db');
+      var source = await LocalDataSource.openAt(filename, databaseFactoryFfi);
+      try {
+        final a = (await source.signIn('slot-a'))['id'] as int;
+        final b = (await source.signIn('slot-b'))['id'] as int;
+        Character character(int id) => Character(
+          id: id,
+          name: 'Person $id',
+          status: 'Alive',
+          species: 'Human',
+          type: '',
+          gender: '',
+          origin: '',
+          location: '',
+          image: '',
+          episodes: const [],
+        );
+        for (final id in [20, 30, 1, 4, 5, 6, 7, 8, 9, 10, 11]) {
+          await source.save(a, CharacterDto.fromEntity(character(id)));
+        }
+        await source.save(b, CharacterDto.fromEntity(character(99)));
+        Map<int, int?> slots(List<dynamic> rows) => {
+          for (final row in rows)
+            row.character.id as int: row.atlasSlot as int?,
+        };
+        final before = slots(await source.dossiers(a));
+        expect(before[20], 0);
+        expect(before[30], 1);
+        expect(before[1], 2);
+        expect(before[11], 10);
+        final generation = (await source.portraitGeneration(a, 30))!;
+        expect(
+          await source.attachPortrait(
+            a,
+            30,
+            generation,
+            Uint8List.fromList([1, 2, 3]),
+          ),
+          isTrue,
+        );
+        await source.remove(a, 20);
+        final after = slots(await source.dossiers(a));
+        expect(after[11], 0);
+        expect(after[30], before[30]);
+        expect(after[1], before[1]);
+        await source.save(a, CharacterDto.fromEntity(character(12)));
+        expect(slots(await source.dossiers(a))[12], 10);
+        await source.db.close();
+        source = await LocalDataSource.openAt(filename, databaseFactoryFfi);
+        expect(slots(await source.dossiers(a))[11], 0);
+        expect(slots(await source.dossiers(a))[30], 1);
+        expect(
+          (await source.portrait(a, 30))!.bytes,
+          Uint8List.fromList([1, 2, 3]),
+        );
+        expect(slots(await source.dossiers(b))[99], 0);
+      } finally {
+        await source.db.close();
+        await dir.delete(recursive: true);
+      }
+    },
+  );
+
   test(
     'v2 portraits migrate, reopen, isolate profiles and reject late writes',
     () async {

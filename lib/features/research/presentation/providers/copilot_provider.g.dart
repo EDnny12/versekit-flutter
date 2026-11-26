@@ -65,7 +65,7 @@ final class CopilotControllerProvider
     extends $NotifierProvider<CopilotController, CopilotState> {
   CopilotControllerProvider._({
     required CopilotControllerFamily super.from,
-    required int super.argument,
+    required (int, {int routeId}) super.argument,
   }) : super(
          retry: null,
          name: r'copilotControllerProvider',
@@ -81,7 +81,7 @@ final class CopilotControllerProvider
   String toString() {
     return r'copilotControllerProvider'
         ''
-        '($argument)';
+        '$argument';
   }
 
   @$internal
@@ -107,7 +107,7 @@ final class CopilotControllerProvider
   }
 }
 
-String _$copilotControllerHash() => r'9eb868db1ced9cd22b012075ff9360c1b6fc7cd2';
+String _$copilotControllerHash() => r'03eef8c7a2ece03150bf49c944c47210c0d50b5a';
 
 final class CopilotControllerFamily extends $Family
     with
@@ -116,7 +116,7 @@ final class CopilotControllerFamily extends $Family
           CopilotState,
           CopilotState,
           CopilotState,
-          int
+          (int, {int routeId})
         > {
   CopilotControllerFamily._()
     : super(
@@ -127,18 +127,22 @@ final class CopilotControllerFamily extends $Family
         isAutoDispose: true,
       );
 
-  CopilotControllerProvider call(int profileId) =>
-      CopilotControllerProvider._(argument: profileId, from: this);
+  CopilotControllerProvider call(int profileId, {int routeId = 0}) =>
+      CopilotControllerProvider._(
+        argument: (profileId, routeId: routeId),
+        from: this,
+      );
 
   @override
   String toString() => r'copilotControllerProvider';
 }
 
 abstract class _$CopilotController extends $Notifier<CopilotState> {
-  late final _$args = ref.$arg as int;
-  int get profileId => _$args;
+  late final _$args = ref.$arg as (int, {int routeId});
+  int get profileId => _$args.$1;
+  int get routeId => _$args.routeId;
 
-  CopilotState build(int profileId);
+  CopilotState build(int profileId, {int routeId = 0});
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
@@ -151,6 +155,9 @@ abstract class _$CopilotController extends $Notifier<CopilotState> {
               Object?,
               Object?
             >;
-    return element.handleCreate(ref, () => build(_$args));
+    return element.handleCreate(
+      ref,
+      () => build(_$args.$1, routeId: _$args.routeId),
+    );
   }
 }

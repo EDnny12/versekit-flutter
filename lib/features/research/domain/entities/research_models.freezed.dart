@@ -294,7 +294,7 @@ as String?,
 /// @nodoc
 mixin _$Dossier {
 
- Character get character; String get savedAt; int? get generation; bool get hasPortrait;
+ Character get character; String get savedAt; int? get generation; bool get hasPortrait; int? get atlasSlot;
 /// Create a copy of Dossier
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -306,20 +306,20 @@ $DossierCopyWith<Dossier> get copyWith => _$DossierCopyWithImpl<Dossier>(this as
 @override
 bool operator ==(Object other) {
   final _this = this as Dossier;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Dossier&&(identical(other.character, _this.character) || other.character == _this.character)&&(identical(other.savedAt, _this.savedAt) || other.savedAt == _this.savedAt)&&(identical(other.generation, _this.generation) || other.generation == _this.generation)&&(identical(other.hasPortrait, _this.hasPortrait) || other.hasPortrait == _this.hasPortrait));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Dossier&&(identical(other.character, _this.character) || other.character == _this.character)&&(identical(other.savedAt, _this.savedAt) || other.savedAt == _this.savedAt)&&(identical(other.generation, _this.generation) || other.generation == _this.generation)&&(identical(other.hasPortrait, _this.hasPortrait) || other.hasPortrait == _this.hasPortrait)&&(identical(other.atlasSlot, _this.atlasSlot) || other.atlasSlot == _this.atlasSlot));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Dossier;
-  return Object.hash(runtimeType,_this.character,_this.savedAt,_this.generation,_this.hasPortrait);
+  return Object.hash(runtimeType,_this.character,_this.savedAt,_this.generation,_this.hasPortrait,_this.atlasSlot);
 }
 
 @override
 String toString() {
   final _this = this as Dossier;
-  return 'Dossier(character: ${_this.character}, savedAt: ${_this.savedAt}, generation: ${_this.generation}, hasPortrait: ${_this.hasPortrait})';
+  return 'Dossier(character: ${_this.character}, savedAt: ${_this.savedAt}, generation: ${_this.generation}, hasPortrait: ${_this.hasPortrait}, atlasSlot: ${_this.atlasSlot})';
 }
 
 
@@ -330,7 +330,7 @@ abstract mixin class $DossierCopyWith<$Res>  {
   factory $DossierCopyWith(Dossier value, $Res Function(Dossier) _then) = _$DossierCopyWithImpl;
 @useResult
 $Res call({
- Character character, String savedAt, int? generation, bool hasPortrait
+ Character character, String savedAt, int? generation, bool hasPortrait, int? atlasSlot
 });
 
 
@@ -347,13 +347,14 @@ class _$DossierCopyWithImpl<$Res>
 
 /// Create a copy of Dossier
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? character = null,Object? savedAt = null,Object? generation = freezed,Object? hasPortrait = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? character = null,Object? savedAt = null,Object? generation = freezed,Object? hasPortrait = null,Object? atlasSlot = freezed,}) {
   return _then(Dossier(
 character: null == character ? _self.character : character // ignore: cast_nullable_to_non_nullable
 as Character,savedAt: null == savedAt ? _self.savedAt : savedAt // ignore: cast_nullable_to_non_nullable
 as String,generation: freezed == generation ? _self.generation : generation // ignore: cast_nullable_to_non_nullable
 as int?,hasPortrait: null == hasPortrait ? _self.hasPortrait : hasPortrait // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,atlasSlot: freezed == atlasSlot ? _self.atlasSlot : atlasSlot // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 /// Create a copy of Dossier
@@ -447,10 +448,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Character character,  String savedAt,  int? generation,  bool hasPortrait)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Character character,  String savedAt,  int? generation,  bool hasPortrait,  int? atlasSlot)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Dossier() when $default != null:
-return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait);case _:
+return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait,_that.atlasSlot);case _:
   return orElse();
 
 }
@@ -468,10 +469,10 @@ return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Character character,  String savedAt,  int? generation,  bool hasPortrait)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Character character,  String savedAt,  int? generation,  bool hasPortrait,  int? atlasSlot)  $default,) {final _that = this;
 switch (_that) {
 case _Dossier():
-return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait);case _:
+return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait,_that.atlasSlot);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -488,10 +489,10 @@ return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Character character,  String savedAt,  int? generation,  bool hasPortrait)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Character character,  String savedAt,  int? generation,  bool hasPortrait,  int? atlasSlot)?  $default,) {final _that = this;
 switch (_that) {
 case _Dossier() when $default != null:
-return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait);case _:
+return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait,_that.atlasSlot);case _:
   return null;
 
 }
@@ -503,13 +504,14 @@ return $default(_that.character,_that.savedAt,_that.generation,_that.hasPortrait
 
 
 class _Dossier implements Dossier {
-  const _Dossier({required this.character, required this.savedAt, this.generation, this.hasPortrait = false});
+  const _Dossier({required this.character, required this.savedAt, this.generation, this.hasPortrait = false, this.atlasSlot});
   
 
 @override final  Character character;
 @override final  String savedAt;
 @override final  int? generation;
 @override@JsonKey() final  bool hasPortrait;
+@override final  int? atlasSlot;
 
 /// Create a copy of Dossier
 /// with the given fields replaced by the non-null parameter values.
@@ -521,18 +523,18 @@ _$DossierCopyWith<_Dossier> get copyWith => __$DossierCopyWithImpl<_Dossier>(thi
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Dossier&&(identical(other.character, character) || other.character == character)&&(identical(other.savedAt, savedAt) || other.savedAt == savedAt)&&(identical(other.generation, generation) || other.generation == generation)&&(identical(other.hasPortrait, hasPortrait) || other.hasPortrait == hasPortrait));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Dossier&&(identical(other.character, character) || other.character == character)&&(identical(other.savedAt, savedAt) || other.savedAt == savedAt)&&(identical(other.generation, generation) || other.generation == generation)&&(identical(other.hasPortrait, hasPortrait) || other.hasPortrait == hasPortrait)&&(identical(other.atlasSlot, atlasSlot) || other.atlasSlot == atlasSlot));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,character,savedAt,generation,hasPortrait);
+    return Object.hash(runtimeType,character,savedAt,generation,hasPortrait,atlasSlot);
 }
 
 @override
 String toString() {
-    return 'Dossier(character: $character, savedAt: $savedAt, generation: $generation, hasPortrait: $hasPortrait)';
+    return 'Dossier(character: $character, savedAt: $savedAt, generation: $generation, hasPortrait: $hasPortrait, atlasSlot: $atlasSlot)';
 }
 
 
@@ -543,7 +545,7 @@ abstract mixin class _$DossierCopyWith<$Res> implements $DossierCopyWith<$Res> {
   factory _$DossierCopyWith(_Dossier value, $Res Function(_Dossier) _then) = __$DossierCopyWithImpl;
 @override @useResult
 $Res call({
- Character character, String savedAt, int? generation, bool hasPortrait
+ Character character, String savedAt, int? generation, bool hasPortrait, int? atlasSlot
 });
 
 
@@ -560,13 +562,14 @@ class __$DossierCopyWithImpl<$Res>
 
 /// Create a copy of Dossier
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? character = null,Object? savedAt = null,Object? generation = freezed,Object? hasPortrait = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? character = null,Object? savedAt = null,Object? generation = freezed,Object? hasPortrait = null,Object? atlasSlot = freezed,}) {
   return _then(_Dossier(
 character: null == character ? _self.character : character // ignore: cast_nullable_to_non_nullable
 as Character,savedAt: null == savedAt ? _self.savedAt : savedAt // ignore: cast_nullable_to_non_nullable
 as String,generation: freezed == generation ? _self.generation : generation // ignore: cast_nullable_to_non_nullable
 as int?,hasPortrait: null == hasPortrait ? _self.hasPortrait : hasPortrait // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,atlasSlot: freezed == atlasSlot ? _self.atlasSlot : atlasSlot // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 

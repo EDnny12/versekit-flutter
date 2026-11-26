@@ -104,6 +104,8 @@ class ResearchController extends _$ResearchController {
   int _contextRevision = 0;
   int _openSerial = 0;
   Future<void> _openWrites = Future.value();
+  Future<void> _dossierTail = Future.value();
+  int _dossierRevision = 0;
 
   int get effectEpoch => _effectEpoch;
 
@@ -490,7 +492,15 @@ class ResearchController extends _$ResearchController {
   }
 
   Future<void> refreshSaved(int id) async {
-    final capturedRef = ref, revision = _revision;
+    final capturedRef = ref,
+        revision = _revision,
+        dossierRevision = _dossierRevision;
+    await _dossierTail;
+    if (!capturedRef.mounted ||
+        revision != _revision ||
+        dossierRevision != _dossierRevision) {
+      return;
+    }
     var obsolete = false;
     final removeDispose = capturedRef.onDispose(() => obsolete = true);
     try {
@@ -502,7 +512,8 @@ class ResearchController extends _$ResearchController {
       if (obsolete ||
           !capturedRef.mounted ||
           revision != _revision ||
-          state.value?.profile?.id != id) {
+          state.value?.profile?.id != id ||
+          dossierRevision != _dossierRevision) {
         return;
       }
       final list = result.fold((f) => throw f, (v) => v);
@@ -521,6 +532,10 @@ class ResearchController extends _$ResearchController {
         current.saved.any((d) => d.character.id == character.id) != saved) {
       return false;
     }
+    final previous = _dossierTail;
+    final finished = Completer<void>();
+    _dossierTail = finished.future;
+    _dossierRevision++;
     state = AsyncData(
       current.copyWith(
         dossierWrites: [...current.dossierWrites, character.id],
@@ -530,6 +545,13 @@ class ResearchController extends _$ResearchController {
     var obsolete = false;
     final removeDispose = capturedRef.onDispose(() => obsolete = true);
     try {
+      await previous;
+      if (obsolete ||
+          !capturedRef.mounted ||
+          revision != _revision ||
+          state.value?.profile?.id != id) {
+        return false;
+      }
       final saveFuture = capturedRef.read(saveDossierUseCaseProvider.future);
       final removeFuture = capturedRef.read(
         removeDossierUseCaseProvider.future,
@@ -560,11 +582,49 @@ class ResearchController extends _$ResearchController {
         return false;
       }
       final now = state.value!;
-      final updated = now.saved
-          .where((d) => d.character.id != character.id)
-          .toList();
-      if (committed != null) updated.insert(0, committed);
-      state = AsyncData(now.copyWith(saved: updated));
+      final repository = await capturedRef.read(localRepositoryProvider.future);
+      if (obsolete ||
+          !capturedRef.mounted ||
+          revision != _revision ||
+          state.value?.profile?.id != id) {
+        return false;
+      }
+      List<Dossier> updated;
+      if (repository is AtlasSlotProjection) {
+        final getDossiers = await capturedRef.read(
+          getDossiersUseCaseProvider.future,
+        );
+        final projection = await getDossiers.execute(id);
+        if (obsolete ||
+            !capturedRef.mounted ||
+            revision != _revision ||
+            state.value?.profile?.id != id) {
+          return false;
+        }
+        final latest = state.value!.saved;
+        updated = projection.fold(
+          (failure) => throw failure,
+          (value) => value.map((dossier) {
+            final inMemory = latest
+                .where(
+                  (d) =>
+                      d.character.id == dossier.character.id &&
+                      d.generation == dossier.generation &&
+                      d.savedAt == dossier.savedAt,
+                )
+                .firstOrNull;
+            return inMemory?.hasPortrait == true
+                ? dossier.copyWith(hasPortrait: true)
+                : dossier;
+          }).toList(),
+        );
+      } else {
+        updated = now.saved
+            .where((d) => d.character.id != character.id)
+            .toList();
+        if (committed != null) updated.insert(0, committed);
+      }
+      state = AsyncData(state.value!.copyWith(saved: updated));
       if (committed?.generation != null) {
         unawaited(
           capturedRef.read(portraitDownloadsProvider)((
@@ -606,6 +666,7 @@ class ResearchController extends _$ResearchController {
           ),
         );
       }
+      if (!finished.isCompleted) finished.complete();
       removeDispose();
     }
   }

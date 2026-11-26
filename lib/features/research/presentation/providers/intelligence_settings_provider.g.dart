@@ -52,7 +52,7 @@ final class IntelligenceSettingsProvider
 }
 
 String _$intelligenceSettingsHash() =>
-    r'9dfdf3a687b75390a38d9a164b28922d5e5c17a2';
+    r'67b91711b1a47d3cb32f734459e1ee73d43af4b0';
 
 final class IntelligenceSettingsFamily extends $Family
     with

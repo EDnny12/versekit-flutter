@@ -17,6 +17,19 @@ import 'research_providers.dart';
 part 'copilot_provider.freezed.dart';
 part 'copilot_provider.g.dart';
 
+void invalidateCopilotForProfile(ProviderContainer container, int profileId) {
+  final active = container
+      .allProviders(family: copilotControllerProvider)
+      .toList();
+  for (final reference in active) {
+    final provider = reference.provider;
+    if (provider is CopilotControllerProvider &&
+        (provider.argument as (int, {int routeId})).$1 == profileId) {
+      reference.container.invalidate(provider);
+    }
+  }
+}
+
 @riverpod
 SearchSavedCharacters searchSavedCharactersUseCase(Ref ref) =>
     const SearchSavedCharacters();
@@ -51,24 +64,27 @@ class CopilotController extends _$CopilotController {
     return status == 'ineligible' || status == 'unavailable';
   }
 
+  final Object _routeOwner = Object();
   int _revision = 0;
   bool _generationActive = false;
   String? _lastQuery;
   bool _filterOverridden = false;
   bool _nameOverridden = false;
   @override
-  CopilotState build(int profileId) {
+  CopilotState build(int profileId, {int routeId = 0}) {
     final router = ref.watch(routeCompositionProvider);
     ref.onDispose(() {
       _revision++;
-      if (_generationActive) router.cancel();
+      if (_generationActive) router.cancel(owner: _routeOwner);
     });
     return const CopilotState();
   }
 
   void setActiveName(String value) {
     _nameOverridden = true;
-    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    if (_generationActive) {
+      ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
+    }
     _generationActive = false;
     _revision++;
     state = state.copyWith(
@@ -82,7 +98,9 @@ class CopilotController extends _$CopilotController {
 
   void setFilter(String value) {
     _filterOverridden = true;
-    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    if (_generationActive) {
+      ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
+    }
     _generationActive = false;
     _revision++;
     state = state.copyWith(
@@ -135,12 +153,14 @@ class CopilotController extends _$CopilotController {
       surfaceRevision: state.surfaceRevision + 1,
       message: matches.isEmpty
           ? 'Asistente por reglas · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
-          : 'Asistente por reglas · ${matches.length} coincidencias en tus expedientes locales.',
+          : 'Asistente por reglas · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.',
     );
   }
 
   void subjectSummary(Character subject) {
-    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    if (_generationActive) {
+      ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
+    }
     _generationActive = false;
     _revision++;
     state = state.copyWith(
@@ -162,7 +182,9 @@ class CopilotController extends _$CopilotController {
   }
 
   void subjectEpisodes(Character subject) {
-    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    if (_generationActive) {
+      ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
+    }
     _generationActive = false;
     _revision++;
     final episodes =
@@ -206,7 +228,9 @@ class CopilotController extends _$CopilotController {
   }
 
   Future<void> submit(String query, List<Character> characters) async {
-    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    if (_generationActive) {
+      ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
+    }
     _generationActive = false;
     _revision++;
     state = state.copyWith(
@@ -340,6 +364,7 @@ class CopilotController extends _$CopilotController {
             : await capturedRef
                   .read(routeCompositionProvider)
                   .interpretLocal(
+                    owner: _routeOwner,
                     preferences: preferences,
                     prompt: query,
                     allowed: allowed,
@@ -614,6 +639,7 @@ class CopilotController extends _$CopilotController {
           interpreted = await capturedRef
               .read(routeCompositionProvider)
               .interpretLocal(
+                owner: _routeOwner,
                 preferences: availablePreferences,
                 prompt: query.text,
                 allowed: allowed,
@@ -760,6 +786,7 @@ class CopilotController extends _$CopilotController {
       final result = await capturedRef
           .read(routeCompositionProvider)
           .queryPublic(
+            owner: _routeOwner,
             preferences: loadedPreferences,
             online: online,
             query: query,
@@ -926,7 +953,9 @@ class CopilotController extends _$CopilotController {
   }
 
   void cancel() {
-    if (_generationActive) ref.read(routeCompositionProvider).cancel();
+    if (_generationActive) {
+      ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
+    }
     _generationActive = false;
     _revision++;
     state = state.copyWith(

@@ -23,6 +23,7 @@ abstract class Dossier with _$Dossier {
     required String savedAt,
     int? generation,
     @Default(false) bool hasPortrait,
+    int? atlasSlot,
   }) = _Dossier;
 }
 

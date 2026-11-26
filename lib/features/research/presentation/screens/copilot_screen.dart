@@ -13,12 +13,14 @@ class CopilotScreen extends ConsumerStatefulWidget {
   const CopilotScreen({
     super.key,
     required this.profileId,
+    this.routeId = 0,
     required this.characters,
     required this.onOpen,
     this.contextLabel,
     this.subject,
   });
   final int profileId;
+  final int routeId;
   final List<Character> characters;
   final void Function(Character) onOpen;
   final String? contextLabel;
@@ -37,15 +39,6 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.subject != null) {
-      contextChanging = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ref.read(copilotControllerProvider(widget.profileId).notifier).cancel();
-        ref.invalidate(copilotControllerProvider(widget.profileId));
-        setState(() => contextChanging = false);
-      });
-    }
   }
 
   @override
@@ -53,21 +46,42 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.subject != widget.subject ||
         oldWidget.contextLabel != widget.contextLabel ||
-        oldWidget.profileId != widget.profileId) {
+        oldWidget.profileId != widget.profileId ||
+        oldWidget.routeId != widget.routeId) {
       contextChanging = true;
       contextRemoved = false;
       showSubjectFacts = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ref
-            .read(copilotControllerProvider(oldWidget.profileId).notifier)
+            .read(
+              copilotControllerProvider(
+                oldWidget.profileId,
+                routeId: oldWidget.routeId,
+              ).notifier,
+            )
             .cancel();
-        ref.invalidate(copilotControllerProvider(oldWidget.profileId));
+        ref.invalidate(
+          copilotControllerProvider(
+            oldWidget.profileId,
+            routeId: oldWidget.routeId,
+          ),
+        );
         if (oldWidget.profileId != widget.profileId) {
           ref
-              .read(copilotControllerProvider(widget.profileId).notifier)
+              .read(
+                copilotControllerProvider(
+                  widget.profileId,
+                  routeId: widget.routeId,
+                ).notifier,
+              )
               .cancel();
-          ref.invalidate(copilotControllerProvider(widget.profileId));
+          ref.invalidate(
+            copilotControllerProvider(
+              widget.profileId,
+              routeId: widget.routeId,
+            ),
+          );
         }
         setState(() => contextChanging = false);
       });
@@ -81,9 +95,19 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       final controller = ref.read(
-        copilotControllerProvider(widget.profileId).notifier,
+        copilotControllerProvider(
+          widget.profileId,
+          routeId: widget.routeId,
+        ).notifier,
       );
-      if (ref.read(copilotControllerProvider(widget.profileId)).loading) {
+      if (ref
+          .read(
+            copilotControllerProvider(
+              widget.profileId,
+              routeId: widget.routeId,
+            ),
+          )
+          .loading) {
         controller.cancel();
       }
     }
@@ -97,8 +121,12 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   }
 
   void search() {
+    FocusScope.of(context).unfocus();
     final controller = ref.read(
-      copilotControllerProvider(widget.profileId).notifier,
+      copilotControllerProvider(
+        widget.profileId,
+        routeId: widget.routeId,
+      ).notifier,
     );
     final normalized = input.text.toLowerCase().trim().replaceAll('é', 'e');
     if (!contextRemoved &&
@@ -119,7 +147,9 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
 
   @override
   Widget build(BuildContext context) {
-    final model = ref.watch(copilotControllerProvider(widget.profileId));
+    final model = ref.watch(
+      copilotControllerProvider(widget.profileId, routeId: widget.routeId),
+    );
     final currentIds = widget.characters.map((c) => c.id).toSet();
     final isLocalSearch =
         !model.publicResults &&
@@ -198,9 +228,19 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
               deleteButtonTooltipMessage: 'Quitar contexto',
               onDeleted: () {
                 ref
-                    .read(copilotControllerProvider(widget.profileId).notifier)
+                    .read(
+                      copilotControllerProvider(
+                        widget.profileId,
+                        routeId: widget.routeId,
+                      ).notifier,
+                    )
                     .cancel();
-                ref.invalidate(copilotControllerProvider(widget.profileId));
+                ref.invalidate(
+                  copilotControllerProvider(
+                    widget.profileId,
+                    routeId: widget.routeId,
+                  ),
+                );
                 setState(() {
                   contextRemoved = true;
                   showSubjectFacts = false;
@@ -214,7 +254,12 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
             child: ActionChip(
               label: const Text('¿En qué episodios aparece?'),
               onPressed: () => ref
-                  .read(copilotControllerProvider(widget.profileId).notifier)
+                  .read(
+                    copilotControllerProvider(
+                      widget.profileId,
+                      routeId: widget.routeId,
+                    ).notifier,
+                  )
                   .subjectEpisodes(widget.subject!),
             ),
           ),
@@ -264,7 +309,12 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
               avatar: const Icon(Icons.offline_pin_outlined),
               label: const Text('Ver qué tengo sin conexión'),
               onPressed: () => ref
-                  .read(copilotControllerProvider(widget.profileId).notifier)
+                  .read(
+                    copilotControllerProvider(
+                      widget.profileId,
+                      routeId: widget.routeId,
+                    ).notifier,
+                  )
                   .submit('preparación', widget.characters),
             ),
           ),
@@ -285,7 +335,12 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
             initialValue: model.activeName,
             decoration: const InputDecoration(labelText: 'Nombre activo'),
             onChanged: (value) => ref
-                .read(copilotControllerProvider(widget.profileId).notifier)
+                .read(
+                  copilotControllerProvider(
+                    widget.profileId,
+                    routeId: widget.routeId,
+                  ).notifier,
+                )
                 .setActiveName(value),
           ),
         if (!model.comparisonMode)
@@ -300,7 +355,12 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
               DropdownMenuItem(value: 'unknown', child: Text('Desconocido')),
             ],
             onChanged: (v) => ref
-                .read(copilotControllerProvider(widget.profileId).notifier)
+                .read(
+                  copilotControllerProvider(
+                    widget.profileId,
+                    routeId: widget.routeId,
+                  ).notifier,
+                )
                 .setFilter(v ?? ''),
           ),
         const SizedBox(height: 12),
@@ -312,7 +372,12 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
         if (model.loading)
           TextButton(
             onPressed: () => ref
-                .read(copilotControllerProvider(widget.profileId).notifier)
+                .read(
+                  copilotControllerProvider(
+                    widget.profileId,
+                    routeId: widget.routeId,
+                  ).notifier,
+                )
                 .cancel(),
             child: const Text('Cancelar consulta'),
           ),
@@ -366,8 +431,10 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                           if (id != null) {
                             ref
                                 .read(
-                                  copilotControllerProvider(widget.profileId)
-                                      .notifier,
+                                  copilotControllerProvider(
+                                    widget.profileId,
+                                    routeId: widget.routeId,
+                                  ).notifier,
                                 )
                                 .chooseComparison(first: first, id: id);
                           }
@@ -378,7 +445,12 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
           const SizedBox(height: 12),
           FilledButton(
             onPressed: () => ref
-                .read(copilotControllerProvider(widget.profileId).notifier)
+                .read(
+                  copilotControllerProvider(
+                    widget.profileId,
+                    routeId: widget.routeId,
+                  ).notifier,
+                )
                 .compareChoices(widget.characters),
             child: const Text('Comparar seleccionados'),
           ),
@@ -400,7 +472,10 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                   : widget.characters
                         .where((c) => c.id == character.id)
                         .firstOrNull;
-              if (current != null) widget.onOpen(current);
+              if (current != null) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                widget.onOpen(current);
+              }
             },
           ),
       ],

@@ -33,7 +33,7 @@ class IntelligenceSettings extends _$IntelligenceSettings {
     var obsolete = false;
     final removeDispose = capturedRef.onDispose(() => obsolete = true);
     // A change invalidates active work immediately, even if persistence fails.
-    capturedRef.invalidate(copilotControllerProvider(profileId));
+    invalidateCopilotForProfile(capturedRef.container, profileId);
     state = const AsyncLoading();
     try {
       final repository = await capturedRef.read(localRepositoryProvider.future);
