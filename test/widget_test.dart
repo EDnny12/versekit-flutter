@@ -262,6 +262,56 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('new Copilot from re-saved detail binds current generation', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => SavedWithGeneration(),
+          ),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rick'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Quitar expediente'));
+    await tester.tap(find.text('Quitar expediente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar expediente'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quitar expediente'), findsOneWidget);
+    await tester.ensureVisible(find.text('Investigar con Copilot'));
+    await tester.tap(find.text('Investigar con Copilot'));
+    await tester.pumpAndSettle();
+    expect(find.text('Contexto: Rick'), findsOneWidget);
+    expect(
+      find.textContaining('Ficha seleccionada · Expediente guardado'),
+      findsOneWidget,
+    );
+    expect(find.text('Abrir ficha'), findsOneWidget);
+    await tester.tap(find.text('Consultar datos'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Fuente: Expediente guardado'), findsOneWidget);
+    await tester.tap(find.text('¿En qué episodios aparece?'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('Episodios · Expediente guardado'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Episodios · Expediente guardado'),
+      findsOneWidget,
+    );
+  });
   for (final deleteFromSubject in [true, false]) {
     testWidgets(
       'deleted archived subject is cleared (nested: $deleteFromSubject)',

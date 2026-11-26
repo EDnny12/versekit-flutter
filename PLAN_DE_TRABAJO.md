@@ -75,6 +75,7 @@ La estimación es de 12 h para núcleo, A2UI y nube, más 4–9 h para proveedor
 38. Se verificó la última ficha exterior en Android. La prueba de anchos adicionales comprueba el retrato y su área táctil, porque una mínima intersección con el borde del mapa podía contar como visible. Se incluyeron vistas estrechas con texto al 200 % y anchos de 600 dp.
 39. La prueba a escalas intermedias separó el retrato visible de la ficha reconocible. Se ajustará el encuadre según el tamaño de todo el nodo, de modo que nombre y estado acompañen al retrato sin modificar las posiciones guardadas.
 40. La revisión verificó el encuadre completo en modo avión y encontró un contexto obsoleto en Copilot al quitar la ficha. El recorrido desde Atlas debe consultar Archivo al volver de una ficha retirada y al abrir una conversación desde esa ficha. El nombre, los datos, las respuestas sobre la ficha y su acción de abrir deben seguir la pertenencia actual al archivo. Una ficha abierta desde el catálogo conserva la fuente pública, incluso cuando coincide con una ficha local.
+41. Al volver a guardar un personaje desde la misma ficha, una conversación nueva debe usar la copia recién confirmada. Las conversaciones anteriores conservan la sesión y la copia que las originaron. Si se eliminó esa copia, guardar el personaje otra vez mantiene retirado el contexto de esas conversaciones.
 
 ### Adaptación por plataforma y paginación
 

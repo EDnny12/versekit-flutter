@@ -218,11 +218,22 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       character: character,
       profileId: id,
       source: source,
-      onCopilot: () => _openCopilot(
-        subject: character,
-        subjectSource: source,
-        savedSubject: savedSubject,
-      ),
+      onCopilot: () {
+        if (!_effectsAllowed(epoch, id)) return;
+        final currentSaved = source == CharacterSource.savedArchive
+            ? ref
+                  .read(researchControllerProvider)
+                  .value
+                  ?.saved
+                  .where((d) => d.character.id == character.id)
+                  .firstOrNull
+            : null;
+        _openCopilot(
+          subject: currentSaved?.character ?? character,
+          subjectSource: source,
+          savedSubject: currentSaved,
+        );
+      },
       onOpenRelated: (related) => _open(related, CharacterSource.publicCatalog),
     );
     final PageRoute<void> route =
