@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 
 import '../../domain/entities/character.dart';
 import 'character_portrait.dart';
@@ -31,6 +31,21 @@ class _AtlasMapState extends State<AtlasMap> {
   final transform = TransformationController();
   Size? viewport;
   Size? canvasSize;
+  List<Offset> positions = const [];
+  bool membershipNeedsFraming = false;
+
+  @override
+  void didUpdateWidget(covariant AtlasMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = {
+      for (final c in oldWidget.characters) c.id: oldWidget.slots[c.id],
+    };
+    final current = {
+      for (final c in widget.characters) c.id: widget.slots[c.id],
+    };
+    if (!mapEquals(previous, current)) membershipNeedsFraming = true;
+  }
+
   @override
   void dispose() {
     transform.dispose();
@@ -47,6 +62,31 @@ class _AtlasMapState extends State<AtlasMap> {
         0,
         1,
       );
+    _frameVisiblePortrait();
+  }
+
+  void _frameVisiblePortrait() {
+    final view = viewport;
+    if (view == null || positions.isEmpty) return;
+    final visible = Offset.zero & view;
+    final projected = positions.map(
+      (p) => MatrixUtils.transformPoint(transform.value, p),
+    );
+    final scale = math.sqrt(
+      math.pow(transform.value.storage[0], 2) +
+          math.pow(transform.value.storage[1], 2),
+    );
+    if (projected.any(
+      (point) =>
+          Rect.fromCircle(center: point, radius: 36 * scale).overlaps(visible),
+    )) {
+      return;
+    }
+    final point = projected.first;
+    final adjusted = transform.value.clone();
+    adjusted.storage[12] += view.width / 2 - point.dx;
+    adjusted.storage[13] += view.height / 2 - point.dy;
+    transform.value = adjusted;
   }
 
   void zoom(double factor) {
@@ -112,12 +152,18 @@ class _AtlasMapState extends State<AtlasMap> {
                     Offset(math.cos(angle) * radius, math.sin(angle) * radius);
               }
 
-              final positions = List.generate(
+              positions = List.generate(
                 widget.characters.length,
                 (index) => position(
                   widget.slots[widget.characters[index].id] ?? index,
                 ),
               );
+              if (membershipNeedsFraming) {
+                membershipNeedsFraming = false;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _frameVisiblePortrait();
+                });
+              }
               return Stack(
                 children: [
                   IgnorePointer(

@@ -957,6 +957,71 @@ void main() {
   });
 
   for (final textScale in [1.0, 2.0]) {
+    for (final outerSlot in [5, 7]) {
+      testWidgets(
+        'atlas frames remaining outer slot $outerSlot at $textScale',
+        (tester) async {
+          tester.view.physicalSize = const Size(390, 844);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final characters = List.generate(
+            6,
+            (i) => fakes.character.copyWith(id: i + 1, name: 'Node $i'),
+          );
+          final slots = {for (var i = 0; i < 5; i++) i + 1: i, 6: outerSlot};
+          final opened = <int>[];
+          Widget page(List<Character> items) => ProviderScope(
+            overrides: [
+              localRepositoryProvider.overrideWith(
+                (ref) async => fakes.FakeLocal(),
+              ),
+              knownOfflineProvider.overrideWithValue(() async => true),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(textScale)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: AtlasMap(
+                  characters: items,
+                  slots: slots,
+                  onOpen: (c) => opened.add(c.id),
+                ),
+              ),
+            ),
+          );
+          final node = find.bySemanticsLabel(RegExp('Abrir Node 5,'));
+          Positioned position() => tester.widget<Positioned>(
+            find.ancestor(of: node, matching: find.byType(Positioned)).first,
+          );
+          await tester.pumpWidget(page(characters));
+          await tester.pumpAndSettle();
+          final left = position().left;
+          final top = position().top;
+          await tester.pumpWidget(page([characters.last]));
+          await tester.pumpAndSettle();
+          expect(position().left, left);
+          expect(position().top, top);
+          expect(node.hitTestable(), findsOneWidget);
+          await tester.tap(node);
+          expect(opened, [6]);
+          await tester.tap(find.byTooltip('Centrar atlas'));
+          await tester.pumpAndSettle();
+          expect(node.hitTestable(), findsOneWidget);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(page([characters.last]));
+          await tester.pumpAndSettle();
+          expect(position().left, left);
+          expect(position().top, top);
+          expect(node.hitTestable(), findsOneWidget);
+          await tester.tap(node);
+          expect(opened, [6, 6]);
+        },
+      );
+    }
     testWidgets(
       'atlas slots stay fixed and outer nodes remain reachable at $textScale',
       (tester) async {
