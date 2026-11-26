@@ -176,7 +176,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           alignment: Alignment.centerLeft,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(24),
-            child: CharacterPortrait(character: c, width: 200, height: 200),
+            child: CharacterPortrait(
+              characterId: c.id,
+              width: 200,
+              height: 200,
+            ),
           ),
         ),
         const SizedBox(height: 20),

@@ -66,7 +66,7 @@ Widget characterTile(
     contentPadding: const EdgeInsets.all(10),
     leading: ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: CharacterPortrait(character: c, width: 58, height: 58),
+      child: CharacterPortrait(characterId: c.id, width: 58, height: 58),
     ),
     title: Text(c.name),
     subtitle: Text('${displayStatus(c.status)} · ${displaySpecies(c.species)}'),

@@ -225,7 +225,7 @@ class _Node extends StatelessWidget {
               ),
               child: ClipOval(
                 child: CharacterPortrait(
-                  character: character,
+                  characterId: character.id,
                   width: 64,
                   height: 64,
                 ),
@@ -233,7 +233,7 @@ class _Node extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Text(
-              portraitReady ? 'Retrato listo' : 'Sin retrato',
+              portraitReady ? 'Retrato listo' : 'Sin copia',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall,

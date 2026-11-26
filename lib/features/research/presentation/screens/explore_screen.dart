@@ -12,11 +12,13 @@ class ExploreScreen extends ConsumerStatefulWidget {
     super.key,
     required this.onOpen,
     this.focusNode,
+    required this.scrollController,
     required this.onQueryChanged,
     required this.onSearch,
   });
   final void Function(Character) onOpen;
   final FocusNode? focusNode;
+  final ScrollController scrollController;
   final void Function(String) onQueryChanged;
   final Future<void> Function({bool next}) onSearch;
   @override
@@ -25,7 +27,7 @@ class ExploreScreen extends ConsumerStatefulWidget {
 
 class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   late final TextEditingController input;
-  final scroll = ScrollController();
+  ScrollController get scroll => widget.scrollController;
   (int, String, String)? criteria;
   bool requestedThisGesture = false;
   bool resettingScroll = false;
@@ -40,7 +42,6 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   @override
   void dispose() {
     input.dispose();
-    scroll.dispose();
     super.dispose();
   }
 

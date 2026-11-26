@@ -33,6 +33,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
   int tab = 0;
   Timer? debounce;
   final searchFocus = FocusNode();
+  final exploreScroll = ScrollController();
   final _notice = LocalNotice();
   PageRoute<void>? _detailRoute;
   int? _detailId;
@@ -110,8 +111,30 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
   void dispose() {
     debounce?.cancel();
     searchFocus.dispose();
+    exploreScroll.dispose();
     _notice.clear();
     super.dispose();
+  }
+
+  void _openGlobalSearch() {
+    final id = profile?.id;
+    if (id == null || model.signingOut) return;
+    final epoch = controller.effectEpoch;
+    bool allowed() =>
+        _effectsAllowed(epoch, id) &&
+        tab == 1 &&
+        ModalRoute.of(context)?.isCurrent == true;
+    setState(() => tab = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!allowed() || !exploreScroll.hasClients) return;
+      exploreScroll.jumpTo(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (allowed() && searchFocus.context != null) {
+          searchFocus.requestFocus();
+        }
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    });
   }
 
   void _queryChanged(String value) {
@@ -322,6 +345,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       ExploreScreen(
         onOpen: _open,
         focusNode: searchFocus,
+        scrollController: exploreScroll,
         onQueryChanged: _queryChanged,
         onSearch: _search,
       ),
@@ -359,12 +383,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       children: [
         IconButton(
           tooltip: 'Buscar personajes',
-          onPressed: () {
-            setState(() => tab = 1);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) searchFocus.requestFocus();
-            });
-          },
+          onPressed: _openGlobalSearch,
           icon: const Icon(Icons.search),
         ),
         IconButton(

@@ -156,7 +156,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               child: ListTile(
                 leading: ClipOval(
                   child: CharacterPortrait(
-                    character: lastSaved.character,
+                    characterId: lastSaved.character.id,
                     width: 48,
                     height: 48,
                   ),
@@ -170,9 +170,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           else
             Card(
               child: ListTile(
-                leading: const Icon(Icons.history),
+                leading: ClipOval(
+                  child: CharacterPortrait(
+                    characterId: state!.profile!.lastId!,
+                    width: 48,
+                    height: 48,
+                  ),
+                ),
                 title: Text(
-                  state?.profile?.lastName ?? 'Continuar última ficha',
+                  state.profile?.lastName ?? 'Continuar última ficha',
                 ),
                 subtitle: const Text('Ficha no guardada · requiere conexión'),
                 trailing: const Icon(Icons.chevron_right),

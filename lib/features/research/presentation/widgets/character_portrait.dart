@@ -2,7 +2,6 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../domain/entities/character.dart';
 import '../providers/composition_providers.dart';
 import '../providers/portrait_provider.dart';
 import '../providers/research_providers.dart';
@@ -10,11 +9,11 @@ import '../providers/research_providers.dart';
 class CharacterPortrait extends ConsumerWidget {
   const CharacterPortrait({
     super.key,
-    required this.character,
+    required this.characterId,
     required this.width,
     required this.height,
   });
-  final Character character;
+  final int characterId;
   final double width;
   final double height;
 
@@ -24,7 +23,7 @@ class CharacterPortrait extends ConsumerWidget {
       researchControllerProvider.select((state) {
         final value = state.value;
         final dossier = value?.saved
-            .where((d) => d.character.id == character.id)
+            .where((d) => d.character.id == characterId)
             .firstOrNull;
         return (
           profile: value?.profile?.id,
@@ -41,7 +40,7 @@ class CharacterPortrait extends ConsumerWidget {
               .watch(
                 portraitProvider((
                   profile: identity.profile!,
-                  character: character.id,
+                  character: characterId,
                   savedAt: identity.savedAt!,
                   generation: identity.generation!,
                 )),
@@ -76,13 +75,13 @@ class CharacterPortrait extends ConsumerWidget {
     if (ref.watch(publicConnectionProvider) == ConnectivityState.offline) {
       return placeholder();
     }
-    if (character.id <= 0) {
+    if (characterId <= 0) {
       return placeholder();
     }
     return CachedNetworkImage(
       imageUrl: Uri.https(
         'rickandmortyapi.com',
-        '/api/character/avatar/${character.id}.jpeg',
+        '/api/character/avatar/$characterId.jpeg',
       ).toString(),
       width: width,
       height: height,

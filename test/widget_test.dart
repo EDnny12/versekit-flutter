@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:versekit/features/research/domain/use_cases/research_use_cases.dart';
 import 'package:versekit/features/research/presentation/screens/detail_screen.dart';
 import 'package:versekit/features/research/presentation/screens/archive_screen.dart';
@@ -91,6 +92,30 @@ class OneCharacterCatalog extends fakes.FakeCatalog {
       hasNext: false,
     ),
   );
+}
+
+class DeepCatalog extends fakes.FakeCatalog {
+  @override
+  Future<Either<Failure, CatalogPage>> search(
+    String query,
+    String status,
+    int page,
+  ) async => Right(
+    CatalogPage(
+      characters: List.generate(
+        80,
+        (i) => fakes.character.copyWith(id: i + 1, name: 'Rick $i'),
+      ),
+      hasNext: false,
+    ),
+  );
+}
+
+class ForcedConnection extends PublicConnection {
+  ForcedConnection(this.value);
+  final ConnectivityState value;
+  @override
+  ConnectivityState build() => value;
 }
 
 class CountingCatalog extends fakes.PagedCatalog {
@@ -763,6 +788,172 @@ void main() {
     );
     expect(find.byTooltip('Limpiar búsqueda'), findsOneWidget);
   });
+
+  testWidgets(
+    'header search reveals detached Explorer field without changing criteria',
+    (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          catalogRepositoryProvider.overrideWith((ref) => DeepCatalog()),
+          publicConnectionProvider.overrideWith(
+            () => ForcedConnection(ConnectivityState.offline),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const VerseKitApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explorar').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Rick');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Con vida').last);
+      await tester.pumpAndSettle();
+      final scroll = tester
+          .widget<CustomScrollView>(
+            find.byKey(const ValueKey('explore-scroll')),
+          )
+          .controller!;
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('search-1')), findsNothing);
+      final deepOffset = scroll.offset;
+      await tester.tap(find.text('Rick 79'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ficha de investigación'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(scroll.offset, deepOffset);
+      expect(find.byKey(const ValueKey('search-1')), findsNothing);
+      await tester.tap(find.text('Atlas').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explorar').last);
+      await tester.pumpAndSettle();
+      expect(scroll.offset, deepOffset);
+      expect(find.byKey(const ValueKey('search-1')), findsNothing);
+      await tester.tap(find.text('Atlas').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Buscar personajes'));
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.text, 'Rick');
+      expect(scroll.offset, 0);
+      expect(find.text('Estado: Con vida'), findsOneWidget);
+      expect(container.read(researchControllerProvider).value!.status, 'alive');
+    },
+  );
+
+  for (final connection in [
+    ConnectivityState.confirmed,
+    ConnectivityState.offline,
+  ]) {
+    testWidgets('unsaved last viewed portrait uses its ID when $connection', (
+      tester,
+    ) async {
+      final local = fakes.FakeLocal()
+        ..active = fakes.profile.copyWith(lastId: 42, lastName: 'Unsaved Rick');
+      var continued = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => local),
+            publicConnectionProvider.overrideWith(
+              () => ForcedConnection(connection),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: HomeScreen(
+                onContinue: () => continued = true,
+                onNavigate: (_) {},
+                onOpen: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Unsaved Rick'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      final portrait = tester.widget<CharacterPortrait>(
+        find.byType(CharacterPortrait),
+      );
+      expect(portrait.characterId, 42);
+      if (connection == ConnectivityState.confirmed) {
+        final image = tester.widget<CachedNetworkImage>(
+          find.byType(CachedNetworkImage),
+        );
+        expect(
+          image.imageUrl,
+          'https://rickandmortyapi.com/api/character/avatar/42.jpeg',
+        );
+      } else {
+        expect(find.byType(CachedNetworkImage), findsNothing);
+        expect(find.byIcon(Icons.person_outline), findsOneWidget);
+      }
+      await tester.tap(find.text('Unsaved Rick'));
+      expect(continued, isTrue);
+    });
+  }
+
+  testWidgets(
+    'legacy last viewed ID keeps the fallback and offline placeholder',
+    (tester) async {
+      final local = fakes.FakeLocal()
+        ..active = fakes.profile.copyWith(lastId: 77);
+      var continued = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => local),
+            publicConnectionProvider.overrideWith(
+              () => ForcedConnection(ConnectivityState.offline),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: HomeScreen(
+                onContinue: () => continued = true,
+                onNavigate: (_) {},
+                onOpen: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Continuar última ficha'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        tester
+            .widget<CharacterPortrait>(find.byType(CharacterPortrait))
+            .characterId,
+        77,
+      );
+      expect(find.byIcon(Icons.person_outline), findsOneWidget);
+      await tester.tap(find.text('Continuar última ficha'));
+      expect(continued, isTrue);
+    },
+  );
 
   testWidgets('filter sheet remains scrollable with large text', (
     tester,
