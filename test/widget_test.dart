@@ -2629,6 +2629,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Explorar').last);
       await tester.pumpAndSettle();
+      expect(find.text('1 personaje cargado'), findsOneWidget);
       await tester.tap(find.byTooltip('Abrir Copilot'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ver resultados de esta búsqueda'));
@@ -2659,6 +2660,7 @@ void main() {
       );
       expect(find.text('Origen'), findsOneWidget);
       expect(find.text('Desconocido'), findsNWidgets(2));
+      expect(find.text('1 participación'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Investigar con Copilot'),
         -200,
@@ -2697,6 +2699,39 @@ void main() {
       );
       await tester.tap(find.text('¿En qué episodios aparece?'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('Episodios · Catálogo público'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.textContaining('Episodios · Catálogo público'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        field,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(field, 'Borrador conservado');
+      final editor = tester.widget<EditableText>(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+      );
+      expect(editor.focusNode.hasFocus, isTrue);
+      await tester.scrollUntilVisible(
+        find.text('Abrir ficha'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Abrir ficha'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      editor.focusNode.requestFocus();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(editor.focusNode.hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(editor.controller.text, 'Borrador conservado');
       await tester.scrollUntilVisible(
         find.textContaining('Episodios · Catálogo público'),
         200,

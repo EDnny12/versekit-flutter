@@ -202,7 +202,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     )
                   else ...[
                     Text(
-                      '${results.length} personajes cargados',
+                      '${results.length} ${results.length == 1 ? 'personaje cargado' : 'personajes cargados'}',
                       style: Theme.of(context).textTheme.labelMedium,
                     ),
                     const SizedBox(height: 8),

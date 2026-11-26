@@ -68,6 +68,7 @@ La estimación es de 12 h para núcleo, A2UI y nube, más 4–9 h para proveedor
 31. La quinta revisión comprobó en el APK que un arrastre vertical dentro del mapa podía quedar en manos de la lista de inicio. El arrastre horizontal desplazó los nodos en la misma prueba. La corrección se verificará desde la pantalla de Atlas completa. El mapa debe recibir desplazamiento vertical y horizontal dentro de su área, mientras la página debe poder desplazarse desde fuera del mapa.
 32. La revisión de gestos confirmó el acceso a la órbita exterior y a Explorar desde el atlas vacío. Quedaron tres ajustes en otros recorridos. Copilot debe poder mostrar los resultados de la búsqueda actual de Explorar, la cabecera iOS debe identificar VerseKit y los resúmenes deben traducir los estados y las especies de catálogo sin cambiar los nombres propios.
 33. La revisión confirmó el contexto de Explorar, la cabecera de iOS y la traducción de las respuestas de Copilot. La ficha completa conserva el origen y la última ubicación aunque el catálogo los marque como desconocidos. Copilot debe mostrar si usa datos de una ficha guardada o del catálogo público, incluso cuando ambos recorridos abren al mismo personaje.
+34. La comprobación en Android confirmó la fuente en el catálogo y en modo avión. Al abrir una ficha desde el botón del contexto de Copilot, Atrás del sistema podía recuperar el teclado encima de los resultados. Se reutilizará el mismo tratamiento de foco que usa una ficha abierta desde los resultados de Copilot.
 
 ### Adaptación por plataforma y paginación
 

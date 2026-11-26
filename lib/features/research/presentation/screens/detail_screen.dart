@@ -293,7 +293,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                   'Última ubicación conocida',
                   displayCatalogName(c.location),
                 ),
-                _row('Episodios', '${c.episodes.length} participaciones'),
+                _row(
+                  'Episodios',
+                  '${c.episodes.length} ${c.episodes.length == 1 ? 'participación' : 'participaciones'}',
+                ),
                 for (final episode in c.episodes)
                   _row(
                     'Episodio',

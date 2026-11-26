@@ -162,14 +162,17 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
     _waitingTransition = null;
   }
 
-  void _openResult(Character character) {
+  void _openResult(
+    Character character, {
+    FutureOr<void> Function(Character)? open,
+  }) {
     final route = ModalRoute.of(context);
     final revision = ++_openRevision;
     final interaction = _interactionVersion;
     _clearTransitionListener();
     FocusManager.instance.primaryFocus?.unfocus();
     unawaited(
-      Future<void>.sync(() => widget.onOpen(character)).then((_) {
+      Future<void>.sync(() => (open ?? widget.onOpen)(character)).then((_) {
         if (!mounted || route == null || revision != _openRevision) return;
         void settle() {
           _clearTransitionListener();
@@ -399,10 +402,10 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                         ),
                       ),
                       TextButton(
-                        onPressed: () =>
-                            (widget.onOpenSubject ?? widget.onOpen)(
-                              widget.subject!,
-                            ),
+                        onPressed: () => _openResult(
+                          widget.subject!,
+                          open: widget.onOpenSubject,
+                        ),
                         child: const Text('Abrir ficha'),
                       ),
                     ],
