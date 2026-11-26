@@ -956,11 +956,13 @@ void main() {
     expect(controller.value.storage, orderedEquals(initial.storage));
   });
 
-  for (final textScale in [1.0, 2.0]) {
+  for (final textScale in [1.0, 1.5, 1.7, 2.0]) {
     for (final geometry
         in textScale == 1.0
             ? [(390.0, 5), (390.0, 7), (600.0, 6), (600.0, 7)]
-            : [(390.0, 5), (390.0, 7), (278.0, 1), (278.0, 2)]) {
+            : textScale == 2.0
+            ? [(390.0, 5), (390.0, 7), (278.0, 1), (278.0, 2)]
+            : [(390.0, 3), (390.0, 4), (348.0, 3), (348.0, 4)]) {
       final (width, outerSlot) = geometry;
       testWidgets(
         'atlas frames remaining slot $outerSlot at $width and $textScale',
@@ -1020,6 +1022,19 @@ void main() {
             expect(rect.right, lessThanOrEqualTo(viewport.right));
             expect(rect.bottom, lessThanOrEqualTo(viewport.bottom));
             expect(portrait.hitTestable(), findsOneWidget);
+            final fullNode = tester.getRect(node);
+            expect(fullNode.left, greaterThanOrEqualTo(viewport.left));
+            expect(fullNode.top, greaterThanOrEqualTo(viewport.top));
+            expect(fullNode.right, lessThanOrEqualTo(viewport.right));
+            expect(fullNode.bottom, lessThanOrEqualTo(viewport.bottom));
+            expect(
+              find.descendant(of: node, matching: find.text('Sin copia')),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(of: node, matching: find.text('Node 5')),
+              findsOneWidget,
+            );
           }
 
           await tester.pumpWidget(page(characters));

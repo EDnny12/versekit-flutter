@@ -73,6 +73,7 @@ La estimación es de 12 h para núcleo, A2UI y nube, más 4–9 h para proveedor
 36. La verificación de accesibilidad amplió la cobertura a los filtros, los modos de Copilot y el estado guardado de cada resultado. La presentación traduce las clasificaciones conocidas del catálogo y conserva los nombres propios y los datos originales guardados. [Esquema del catálogo](https://rickandmortyapi.com/documentation#character)
 37. La revisión comprobó que, al quitar todas las fichas interiores, la única ficha restante podía quedar fuera del encuadre inicial. El atlas ajustará la vista cuando se quede sin fichas visibles para conservar las posiciones guardadas y mantener el acceso directo a la ficha exterior.
 38. Se verificó la última ficha exterior en Android. La prueba de anchos adicionales comprueba el retrato y su área táctil, porque una mínima intersección con el borde del mapa podía contar como visible. Se incluyeron vistas estrechas con texto al 200 % y anchos de 600 dp.
+39. La prueba a escalas intermedias separó el retrato visible de la ficha reconocible. Se ajustará el encuadre según el tamaño de todo el nodo, de modo que nombre y estado acompañen al retrato sin modificar las posiciones guardadas.
 
 ### Adaptación por plataforma y paginación
 

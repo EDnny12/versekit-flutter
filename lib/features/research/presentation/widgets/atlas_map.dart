@@ -7,7 +7,8 @@ import '../../domain/entities/character.dart';
 import 'character_portrait.dart';
 
 const _portraitSize = 64.0;
-const _portraitCenterOffset = Offset(0, 4);
+const _nodeHalfWidth = 55.0;
+const _nodeTopOffset = 36.0;
 
 /// A static collection map. Each spoke denotes membership, not a relationship.
 class AtlasMap extends StatefulWidget {
@@ -35,6 +36,7 @@ class _AtlasMapState extends State<AtlasMap> {
   Size? viewport;
   Size? canvasSize;
   List<Offset> positions = const [];
+  final Map<int, GlobalKey> nodeKeys = {};
   bool membershipNeedsFraming = false;
 
   @override
@@ -46,6 +48,7 @@ class _AtlasMapState extends State<AtlasMap> {
     final current = {
       for (final c in widget.characters) c.id: widget.slots[c.id],
     };
+    nodeKeys.removeWhere((id, _) => !current.containsKey(id));
     if (!mapEquals(previous, current)) membershipNeedsFraming = true;
   }
 
@@ -65,38 +68,49 @@ class _AtlasMapState extends State<AtlasMap> {
         0,
         1,
       );
-    _frameVisiblePortrait();
+    _frameVisibleNode();
   }
 
-  void _frameVisiblePortrait() {
+  void _frameVisibleNode() {
     final view = viewport;
     if (view == null || positions.isEmpty) return;
     final visible = Offset.zero & view;
-    final projected = positions.map(
-      (p) => MatrixUtils.transformPoint(
-        transform.value,
-        p + _portraitCenterOffset,
-      ),
-    );
+    final bounds = <Rect>[];
+    for (var i = 0; i < positions.length; i++) {
+      final render = nodeKeys[widget.characters[i].id]?.currentContext
+          ?.findRenderObject();
+      if (render is RenderBox && render.hasSize) {
+        bounds.add(
+          (positions[i] - const Offset(_nodeHalfWidth, _nodeTopOffset)) &
+              render.size,
+        );
+      }
+    }
+    if (bounds.isEmpty) return;
     final scale = math.sqrt(
       math.pow(transform.value.storage[0], 2) +
           math.pow(transform.value.storage[1], 2),
     );
-    final radius = _portraitSize * scale / 2;
-    if (projected.any((point) {
-      final portrait = Rect.fromCircle(center: point, radius: radius);
-      return portrait.left >= visible.left &&
-          portrait.top >= visible.top &&
-          portrait.right <= visible.right &&
-          portrait.bottom <= visible.bottom;
+    if (bounds.any((rect) {
+      final node = MatrixUtils.transformRect(transform.value, rect);
+      return node.left >= visible.left &&
+          node.top >= visible.top &&
+          node.right <= visible.right &&
+          node.bottom <= visible.bottom;
     })) {
       return;
     }
-    final point = projected.first;
-    final adjusted = transform.value.clone();
-    adjusted.storage[12] += view.width / 2 - point.dx;
-    adjusted.storage[13] += view.height / 2 - point.dy;
-    transform.value = adjusted;
+    final node = bounds.first;
+    final fitScale = math
+        .min(
+          scale,
+          math.min(view.width / node.width, view.height / node.height),
+        )
+        .clamp(.7, 2.5);
+    transform.value = Matrix4.identity()
+      ..translateByDouble(view.width / 2, view.height / 2, 0, 1)
+      ..scaleByDouble(fitScale, fitScale, fitScale, 1)
+      ..translateByDouble(-node.center.dx, -node.center.dy, 0, 1);
   }
 
   void zoom(double factor) {
@@ -171,7 +185,7 @@ class _AtlasMapState extends State<AtlasMap> {
               if (membershipNeedsFraming) {
                 membershipNeedsFraming = false;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _frameVisiblePortrait();
+                  if (mounted) _frameVisibleNode();
                 });
               }
               return Stack(
@@ -196,10 +210,14 @@ class _AtlasMapState extends State<AtlasMap> {
                             ),
                             for (var i = 0; i < positions.length; i++)
                               Positioned(
-                                left: positions[i].dx - 55,
-                                top: positions[i].dy - 36,
-                                width: 110,
+                                left: positions[i].dx - _nodeHalfWidth,
+                                top: positions[i].dy - _nodeTopOffset,
+                                width: 2 * _nodeHalfWidth,
                                 child: _Node(
+                                  key: nodeKeys.putIfAbsent(
+                                    widget.characters[i].id,
+                                    GlobalKey.new,
+                                  ),
                                   character: widget.characters[i],
                                   portraitReady: widget.portraitReadyIds
                                       .contains(widget.characters[i].id),
@@ -248,6 +266,7 @@ class _AtlasMapState extends State<AtlasMap> {
 
 class _Node extends StatelessWidget {
   const _Node({
+    super.key,
     required this.character,
     required this.onTap,
     required this.selected,
