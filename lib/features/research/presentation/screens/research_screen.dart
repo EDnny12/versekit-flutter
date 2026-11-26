@@ -521,7 +521,7 @@ class _CopilotTab extends ConsumerWidget {
   final int epoch;
   final String? contextLabel;
   final Character? subject;
-  final void Function(Character) onOpen;
+  final Future<void> Function(Character) onOpen;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(
@@ -547,7 +547,7 @@ class _CopilotTab extends ConsumerWidget {
       subject: subject,
       key: ValueKey('copilot-${value.$1}-$routeId'),
       characters: value.$2.map((d) => d.character).toList(),
-      onOpen: (character) {
+      onOpen: (character) async {
         final current = ref.read(researchControllerProvider).value;
         if (current?.profile?.id != value.$1 ||
             current?.signingOut == true ||
@@ -557,7 +557,7 @@ class _CopilotTab extends ConsumerWidget {
           return;
         }
         if (subject?.id == character.id) {
-          onOpen(subject!);
+          await onOpen(subject!);
           return;
         }
         final result = ref.read(
@@ -565,13 +565,13 @@ class _CopilotTab extends ConsumerWidget {
         );
         if (result.publicResults &&
             result.matches?.any((c) => c.id == character.id) == true) {
-          onOpen(character);
+          await onOpen(character);
           return;
         }
         final member = current!.saved
             .where((d) => d.character.id == character.id)
             .firstOrNull;
-        if (member != null) onOpen(member.character);
+        if (member != null) await onOpen(member.character);
       },
     );
   }

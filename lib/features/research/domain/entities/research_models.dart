@@ -4,6 +4,8 @@ import 'character.dart';
 
 part 'research_models.freezed.dart';
 
+typedef AtlasPromotion = ({int characterId, int slot});
+
 @freezed
 abstract class Profile with _$Profile {
   const factory Profile({

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,7 +25,7 @@ class CopilotScreen extends ConsumerStatefulWidget {
   final int profileId;
   final int routeId;
   final List<Character> characters;
-  final void Function(Character) onOpen;
+  final FutureOr<void> Function(Character) onOpen;
   final String? contextLabel;
   final Character? subject;
   @override
@@ -32,6 +35,12 @@ class CopilotScreen extends ConsumerStatefulWidget {
 class _CopilotScreenState extends ConsumerState<CopilotScreen>
     with WidgetsBindingObserver {
   final input = TextEditingController();
+  final queryFocus = FocusNode();
+  final nameFocus = FocusNode();
+  int _interactionVersion = 0;
+  int _openRevision = 0;
+  Animation<double>? _waitingTransition;
+  AnimationStatusListener? _transitionListener;
   bool contextRemoved = false;
   bool showSubjectFacts = false;
   bool contextChanging = false;
@@ -116,8 +125,66 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _openRevision++;
+    _clearTransitionListener();
     input.dispose();
+    queryFocus.dispose();
+    nameFocus.dispose();
     super.dispose();
+  }
+
+  void _clearTransitionListener() {
+    final listener = _transitionListener;
+    if (listener != null) _waitingTransition?.removeStatusListener(listener);
+    _transitionListener = null;
+    _waitingTransition = null;
+  }
+
+  void _openResult(Character character) {
+    final route = ModalRoute.of(context);
+    final revision = ++_openRevision;
+    final interaction = _interactionVersion;
+    _clearTransitionListener();
+    FocusManager.instance.primaryFocus?.unfocus();
+    unawaited(
+      Future<void>.sync(() => widget.onOpen(character)).then((_) {
+        if (!mounted || route == null || revision != _openRevision) return;
+        void settle() {
+          _clearTransitionListener();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted ||
+                !route.isCurrent ||
+                revision != _openRevision ||
+                interaction != _interactionVersion) {
+              return;
+            }
+            final focus = FocusManager.instance.primaryFocus;
+            if (identical(focus, queryFocus) || identical(focus, nameFocus)) {
+              focus?.unfocus();
+              unawaited(
+                SystemChannels.textInput.invokeMethod<void>('TextInput.hide'),
+              );
+            } else if (focus == null || focus is FocusScopeNode) {
+              unawaited(
+                SystemChannels.textInput.invokeMethod<void>('TextInput.hide'),
+              );
+            }
+          });
+        }
+
+        final secondary = route.secondaryAnimation;
+        if (secondary == null ||
+            secondary.status == AnimationStatus.dismissed) {
+          settle();
+        } else {
+          _waitingTransition = secondary;
+          _transitionListener = (status) {
+            if (status == AnimationStatus.dismissed) settle();
+          };
+          secondary.addStatusListener(_transitionListener!);
+        }
+      }),
+    );
   }
 
   void search() {
@@ -198,287 +265,296 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
             '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}';
       }
     }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-      children: [
-        Text(
-          'VERSE COPILOT',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.primary,
-            letterSpacing: 2,
-            fontWeight: FontWeight.bold,
-            fontSize: 11,
+    return Listener(
+      onPointerDown: (_) => _interactionVersion++,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+        children: [
+          Text(
+            'VERSE COPILOT',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+              letterSpacing: 2,
+              fontWeight: FontWeight.bold,
+              fontSize: 11,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Investiga con claridad',
-          style: Theme.of(context).textTheme.headlineMedium
-              ?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 14),
-        const Text(
-          'Escribe un nombre para buscar en tus expedientes, «Busca a Rick» para consultar el catálogo o pregunta qué tienes sin conexión.',
-        ),
-        if (!contextRemoved && widget.contextLabel != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: InputChip(
-              label: Text('Contexto: ${widget.contextLabel}'),
-              deleteButtonTooltipMessage: 'Quitar contexto',
-              onDeleted: () {
-                ref
+          const SizedBox(height: 8),
+          Text(
+            'Investiga con claridad',
+            style: Theme.of(context).textTheme.headlineMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Escribe un nombre para buscar en tus expedientes, «Busca a Rick» para consultar el catálogo o pregunta qué tienes sin conexión.',
+          ),
+          if (!contextRemoved && widget.contextLabel != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                label: Text('Contexto: ${widget.contextLabel}'),
+                deleteButtonTooltipMessage: 'Quitar contexto',
+                onDeleted: () {
+                  ref
+                      .read(
+                        copilotControllerProvider(
+                          widget.profileId,
+                          routeId: widget.routeId,
+                        ).notifier,
+                      )
+                      .cancel();
+                  ref.invalidate(
+                    copilotControllerProvider(
+                      widget.profileId,
+                      routeId: widget.routeId,
+                    ),
+                  );
+                  setState(() {
+                    contextRemoved = true;
+                    showSubjectFacts = false;
+                  });
+                },
+              ),
+            ),
+          if (!contextRemoved && widget.subject != null) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                label: const Text('¿En qué episodios aparece?'),
+                onPressed: () => ref
                     .read(
                       copilotControllerProvider(
                         widget.profileId,
                         routeId: widget.routeId,
                       ).notifier,
                     )
-                    .cancel();
-                ref.invalidate(
-                  copilotControllerProvider(
-                    widget.profileId,
-                    routeId: widget.routeId,
-                  ),
-                );
-                setState(() {
-                  contextRemoved = true;
-                  showSubjectFacts = false;
-                });
-              },
+                    .subjectEpisodes(widget.subject!),
+              ),
             ),
-          ),
-        if (!contextRemoved && widget.subject != null) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ActionChip(
-              label: const Text('¿En qué episodios aparece?'),
-              onPressed: () => ref
-                  .read(
-                    copilotControllerProvider(
-                      widget.profileId,
-                      routeId: widget.routeId,
-                    ).notifier,
-                  )
-                  .subjectEpisodes(widget.subject!),
-            ),
-          ),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  title: Text(widget.subject!.name),
-                  subtitle: const Text(
-                    'Ficha seleccionada · contexto de esta vista',
-                  ),
-                ),
-                OverflowBar(
-                  children: [
-                    TextButton(
-                      onPressed: () =>
-                          setState(() => showSubjectFacts = !showSubjectFacts),
-                      child: Text(
-                        showSubjectFacts ? 'Ocultar datos' : 'Consultar datos',
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => widget.onOpen(widget.subject!),
-                      child: const Text('Abrir ficha'),
-                    ),
-                  ],
-                ),
-                if (showSubjectFacts)
+            Card(
+              child: Column(
+                children: [
                   ListTile(
-                    title: Text(
-                      '${displayStatus(widget.subject!.status)} · ${displaySpecies(widget.subject!.species)}',
-                    ),
-                    subtitle: Text(
-                      'Origen: ${widget.subject!.origin}\nUbicación: ${widget.subject!.location}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ficha del catálogo público',
+                    title: Text(widget.subject!.name),
+                    subtitle: const Text(
+                      'Ficha seleccionada · contexto de esta vista',
                     ),
                   ),
-              ],
-            ),
-          ),
-        ],
-        if (!contextRemoved &&
-            (widget.contextLabel == 'Atlas' ||
-                widget.contextLabel == 'Archivo'))
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ActionChip(
-              avatar: const Icon(Icons.offline_pin_outlined),
-              label: const Text('Ver qué tengo sin conexión'),
-              onPressed: () => ref
-                  .read(
-                    copilotControllerProvider(
-                      widget.profileId,
-                      routeId: widget.routeId,
-                    ).notifier,
-                  )
-                  .submit('preparación', widget.characters),
-            ),
-          ),
-        IntelligenceSettings(profileId: widget.profileId),
-        const SizedBox(height: 20),
-        TextField(
-          controller: input,
-          decoration: const InputDecoration(
-            labelText: 'Consulta de investigación',
-            prefixIcon: Icon(Icons.search),
-          ),
-          onSubmitted: (_) => search(),
-        ),
-        const SizedBox(height: 12),
-        if (model.activeName.isNotEmpty || model.nameSearchActive)
-          TextFormField(
-            key: ValueKey('active-name-${model.surfaceRevision}'),
-            initialValue: model.activeName,
-            decoration: const InputDecoration(labelText: 'Nombre activo'),
-            onChanged: (value) => ref
-                .read(
-                  copilotControllerProvider(
-                    widget.profileId,
-                    routeId: widget.routeId,
-                  ).notifier,
-                )
-                .setActiveName(value),
-          ),
-        if (!model.comparisonMode)
-          DropdownButtonFormField<String>(
-            key: ValueKey('filter-${model.filter}'),
-            initialValue: model.filter,
-            decoration: const InputDecoration(labelText: 'Estado'),
-            items: const [
-              DropdownMenuItem(value: '', child: Text('Todos')),
-              DropdownMenuItem(value: 'alive', child: Text('Con vida')),
-              DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
-              DropdownMenuItem(value: 'unknown', child: Text('Desconocido')),
-            ],
-            onChanged: (v) => ref
-                .read(
-                  copilotControllerProvider(
-                    widget.profileId,
-                    routeId: widget.routeId,
-                  ).notifier,
-                )
-                .setFilter(v ?? ''),
-          ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: model.loading || contextChanging ? null : search,
-          icon: const Icon(Icons.search),
-          label: const Text('Preguntar a Copilot'),
-        ),
-        if (model.loading)
-          TextButton(
-            onPressed: () => ref
-                .read(
-                  copilotControllerProvider(
-                    widget.profileId,
-                    routeId: widget.routeId,
-                  ).notifier,
-                )
-                .cancel(),
-            child: const Text('Cancelar consulta'),
-          ),
-        const SizedBox(height: 20),
-        Text(
-          contextChanging
-              ? 'Actualizando contexto…'
-              : membershipChanged
-              ? matches.isEmpty
-                    ? '${model.localSearchSource} · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
-                    : '${model.localSearchSource} · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.'
-              : model.message,
-        ),
-        if (!contextChanging &&
-            model.comparisonFirst != null &&
-            model.comparisonSecond != null) ...[
-          const SizedBox(height: 12),
-          for (final first in [true, false])
-            Builder(
-              builder: (context) {
-                final candidates =
-                    (first ? model.comparisonFirst! : model.comparisonSecond!)
-                        .where(
-                          (c) =>
-                              model.comparisonPublic ||
-                              currentIds.contains(c.id),
-                        )
-                        .toList();
-                final chosen = first ? model.firstChoice : model.secondChoice;
-                return DropdownButtonFormField<int>(
-                  key: ValueKey('comparison-${model.surfaceRevision}-$first'),
-                  initialValue: candidates.any((c) => c.id == chosen)
-                      ? chosen
-                      : null,
-                  decoration: InputDecoration(
-                    labelText: first ? 'Primer personaje' : 'Segundo personaje',
-                  ),
-                  items: [
-                    for (final c in candidates)
-                      DropdownMenuItem(
-                        value: c.id,
+                  OverflowBar(
+                    children: [
+                      TextButton(
+                        onPressed: () => setState(
+                          () => showSubjectFacts = !showSubjectFacts,
+                        ),
                         child: Text(
-                          '${c.name} · ${c.status} · #${c.id}',
-                          overflow: TextOverflow.ellipsis,
+                          showSubjectFacts
+                              ? 'Ocultar datos'
+                              : 'Consultar datos',
                         ),
                       ),
-                  ],
-                  onChanged: candidates.isEmpty
-                      ? null
-                      : (id) {
-                          if (id != null) {
-                            ref
-                                .read(
-                                  copilotControllerProvider(
-                                    widget.profileId,
-                                    routeId: widget.routeId,
-                                  ).notifier,
-                                )
-                                .chooseComparison(first: first, id: id);
-                          }
-                        },
-                );
-              },
+                      TextButton(
+                        onPressed: () => widget.onOpen(widget.subject!),
+                        child: const Text('Abrir ficha'),
+                      ),
+                    ],
+                  ),
+                  if (showSubjectFacts)
+                    ListTile(
+                      title: Text(
+                        '${displayStatus(widget.subject!.status)} · ${displaySpecies(widget.subject!.species)}',
+                      ),
+                      subtitle: Text(
+                        'Origen: ${widget.subject!.origin}\nUbicación: ${widget.subject!.location}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ficha del catálogo público',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (!contextRemoved &&
+              (widget.contextLabel == 'Atlas' ||
+                  widget.contextLabel == 'Archivo'))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                avatar: const Icon(Icons.offline_pin_outlined),
+                label: const Text('Ver qué tengo sin conexión'),
+                onPressed: () => ref
+                    .read(
+                      copilotControllerProvider(
+                        widget.profileId,
+                        routeId: widget.routeId,
+                      ).notifier,
+                    )
+                    .submit('preparación', widget.characters),
+              ),
+            ),
+          IntelligenceSettings(profileId: widget.profileId),
+          const SizedBox(height: 20),
+          TextField(
+            controller: input,
+            focusNode: queryFocus,
+            decoration: const InputDecoration(
+              labelText: 'Consulta de investigación',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onSubmitted: (_) => search(),
+          ),
+          const SizedBox(height: 12),
+          if (model.activeName.isNotEmpty || model.nameSearchActive)
+            TextFormField(
+              key: ValueKey('active-name-${model.surfaceRevision}'),
+              initialValue: model.activeName,
+              focusNode: nameFocus,
+              decoration: const InputDecoration(labelText: 'Nombre activo'),
+              onChanged: (value) => ref
+                  .read(
+                    copilotControllerProvider(
+                      widget.profileId,
+                      routeId: widget.routeId,
+                    ).notifier,
+                  )
+                  .setActiveName(value),
+            ),
+          if (!model.comparisonMode)
+            DropdownButtonFormField<String>(
+              key: ValueKey('filter-${model.filter}'),
+              initialValue: model.filter,
+              decoration: const InputDecoration(labelText: 'Estado'),
+              items: const [
+                DropdownMenuItem(value: '', child: Text('Todos')),
+                DropdownMenuItem(value: 'alive', child: Text('Con vida')),
+                DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
+                DropdownMenuItem(value: 'unknown', child: Text('Desconocido')),
+              ],
+              onChanged: (v) => ref
+                  .read(
+                    copilotControllerProvider(
+                      widget.profileId,
+                      routeId: widget.routeId,
+                    ).notifier,
+                  )
+                  .setFilter(v ?? ''),
             ),
           const SizedBox(height: 12),
-          FilledButton(
-            onPressed: () => ref
-                .read(
-                  copilotControllerProvider(
-                    widget.profileId,
-                    routeId: widget.routeId,
-                  ).notifier,
-                )
-                .compareChoices(widget.characters),
-            child: const Text('Comparar seleccionados'),
+          FilledButton.icon(
+            onPressed: model.loading || contextChanging ? null : search,
+            icon: const Icon(Icons.search),
+            label: const Text('Preguntar a Copilot'),
           ),
-        ],
-        if (!contextChanging &&
-            matches != null &&
-            (matches.isNotEmpty || summary != null))
-          LocalResultSurface(
-            summary: summary,
-            key: ValueKey(
-              '${model.surfaceRevision}-$summary-${matches.map((c) => '${c.id}:${c.name}:${c.status}:${c.species}').join(',')}',
+          if (model.loading)
+            TextButton(
+              onPressed: () => ref
+                  .read(
+                    copilotControllerProvider(
+                      widget.profileId,
+                      routeId: widget.routeId,
+                    ).notifier,
+                  )
+                  .cancel(),
+              child: const Text('Cancelar consulta'),
             ),
-            characters: matches,
-            onOpen: (character) {
-              final current = model.publicResults
-                  ? model.matches
-                        ?.where((c) => c.id == character.id)
-                        .firstOrNull
-                  : widget.characters
-                        .where((c) => c.id == character.id)
-                        .firstOrNull;
-              if (current != null) {
-                FocusManager.instance.primaryFocus?.unfocus();
-                widget.onOpen(current);
-              }
-            },
+          const SizedBox(height: 20),
+          Text(
+            contextChanging
+                ? 'Actualizando contexto…'
+                : membershipChanged
+                ? matches.isEmpty
+                      ? '${model.localSearchSource} · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
+                      : '${model.localSearchSource} · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.'
+                : model.message,
           ),
-      ],
+          if (!contextChanging &&
+              model.comparisonFirst != null &&
+              model.comparisonSecond != null) ...[
+            const SizedBox(height: 12),
+            for (final first in [true, false])
+              Builder(
+                builder: (context) {
+                  final candidates =
+                      (first ? model.comparisonFirst! : model.comparisonSecond!)
+                          .where(
+                            (c) =>
+                                model.comparisonPublic ||
+                                currentIds.contains(c.id),
+                          )
+                          .toList();
+                  final chosen = first ? model.firstChoice : model.secondChoice;
+                  return DropdownButtonFormField<int>(
+                    key: ValueKey('comparison-${model.surfaceRevision}-$first'),
+                    initialValue: candidates.any((c) => c.id == chosen)
+                        ? chosen
+                        : null,
+                    decoration: InputDecoration(
+                      labelText: first
+                          ? 'Primer personaje'
+                          : 'Segundo personaje',
+                    ),
+                    items: [
+                      for (final c in candidates)
+                        DropdownMenuItem(
+                          value: c.id,
+                          child: Text(
+                            '${c.name} · ${c.status} · #${c.id}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: candidates.isEmpty
+                        ? null
+                        : (id) {
+                            if (id != null) {
+                              ref
+                                  .read(
+                                    copilotControllerProvider(
+                                      widget.profileId,
+                                      routeId: widget.routeId,
+                                    ).notifier,
+                                  )
+                                  .chooseComparison(first: first, id: id);
+                            }
+                          },
+                  );
+                },
+              ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => ref
+                  .read(
+                    copilotControllerProvider(
+                      widget.profileId,
+                      routeId: widget.routeId,
+                    ).notifier,
+                  )
+                  .compareChoices(widget.characters),
+              child: const Text('Comparar seleccionados'),
+            ),
+          ],
+          if (!contextChanging &&
+              matches != null &&
+              (matches.isNotEmpty || summary != null))
+            LocalResultSurface(
+              summary: summary,
+              key: ValueKey(
+                '${model.surfaceRevision}-$summary-${matches.map((c) => '${c.id}:${c.name}:${c.status}:${c.species}').join(',')}',
+              ),
+              characters: matches,
+              onOpen: (character) {
+                final current = model.publicResults
+                    ? model.matches
+                          ?.where((c) => c.id == character.id)
+                          .firstOrNull
+                    : widget.characters
+                          .where((c) => c.id == character.id)
+                          .firstOrNull;
+                if (current != null) {
+                  _openResult(current);
+                }
+              },
+            ),
+        ],
+      ),
     );
   }
 }

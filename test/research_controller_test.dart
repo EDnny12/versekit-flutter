@@ -77,8 +77,14 @@ class FakeLocal implements LocalRepository {
   }
 
   @override
-  Future<Either<Failure, void>> remove(int profile, int character) async =>
-      pendingRemove == null ? const Right(null) : pendingRemove!.future;
+  Future<Either<Failure, AtlasPromotion?>> remove(
+    int profile,
+    int character,
+  ) async {
+    if (pendingRemove == null) return const Right(null);
+    final result = await pendingRemove!.future;
+    return result.fold(Left.new, (_) => const Right(null));
+  }
 }
 
 class FakeCatalog implements CatalogRepository {
@@ -162,7 +168,7 @@ class PortraitStateLocal extends FakeLocal {
       ]);
 }
 
-class SerializedSlotLocal extends FakeLocal implements AtlasSlotProjection {
+class SerializedSlotLocal extends FakeLocal {
   final gate = Completer<void>();
   final calls = <String>[];
   final records = List.generate(
@@ -177,7 +183,7 @@ class SerializedSlotLocal extends FakeLocal implements AtlasSlotProjection {
   Future<Either<Failure, List<Dossier>>> dossiers(int profile) async =>
       Right(List.of(records));
   @override
-  Future<Either<Failure, void>> remove(int profile, int id) async {
+  Future<Either<Failure, AtlasPromotion?>> remove(int profile, int id) async {
     calls.add('remove$id');
     if (calls.length == 1) await gate.future;
     final removed = records.firstWhere((d) => d.character.id == id);
@@ -187,6 +193,10 @@ class SerializedSlotLocal extends FakeLocal implements AtlasSlotProjection {
     if (removed.atlasSlot! < 10 && overflow.isNotEmpty) {
       final index = records.indexOf(overflow.first);
       records[index] = overflow.first.copyWith(atlasSlot: removed.atlasSlot);
+      return Right((
+        characterId: overflow.first.character.id,
+        slot: removed.atlasSlot!,
+      ));
     }
     return const Right(null);
   }

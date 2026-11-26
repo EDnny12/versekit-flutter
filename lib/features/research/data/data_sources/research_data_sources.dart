@@ -375,15 +375,18 @@ class LocalDataSource {
       ) ==
       1;
 
-  Future<void> remove(int profile, int character) async {
-    await db.transaction((txn) async {
+  Future<({int characterId, int slot})?> remove(
+    int profile,
+    int character,
+  ) async {
+    return db.transaction((txn) async {
       final rows = await txn.query(
         'dossiers',
         columns: ['atlas_slot'],
         where: 'profile_id = ? AND character_id = ?',
         whereArgs: [profile, character],
       );
-      if (rows.isEmpty) return;
+      if (rows.isEmpty) return null;
       final slot = rows.single['atlas_slot'] as int;
       await txn.delete(
         'dossiers',
@@ -406,8 +409,13 @@ class LocalDataSource {
             where: 'profile_id = ? AND character_id = ?',
             whereArgs: [profile, overflow.single['character_id']],
           );
+          return (
+            characterId: overflow.single['character_id'] as int,
+            slot: slot,
+          );
         }
       }
+      return null;
     });
   }
 }

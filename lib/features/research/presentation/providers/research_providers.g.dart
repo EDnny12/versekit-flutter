@@ -470,7 +470,7 @@ final class ResearchControllerProvider
 }
 
 String _$researchControllerHash() =>
-    r'68177fee399e5a3171c88a907425ef8f9ff65efb';
+    r'1bed4c5d502a56348846ca3db4c34e6b7417c4d9';
 
 abstract class _$ResearchController extends $AsyncNotifier<ResearchState> {
   FutureOr<ResearchState> build();

@@ -84,8 +84,10 @@ class SaveDossier {
 class RemoveDossier {
   const RemoveDossier(this.repository);
   final LocalRepository repository;
-  Future<Either<Failure, void>> execute(int profile, int character) =>
-      repository.remove(profile, character);
+  Future<Either<Failure, AtlasPromotion?>> execute(
+    int profile,
+    int character,
+  ) => repository.remove(profile, character);
 }
 
 class SearchSavedCharacters {

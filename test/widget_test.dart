@@ -1711,6 +1711,53 @@ void main() {
     expect(find.text('Investigar con Copilot'), findsOneWidget);
   });
 
+  testWidgets('delayed result return preserves a new user focus', (
+    tester,
+  ) async {
+    final opened = Completer<void>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: CopilotScreen(
+              profileId: 1,
+              characters: const [fakes.character],
+              onOpen: (_) => opened.future,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Consulta de investigación');
+    await tester.enterText(field, 'Rick');
+    await tester.ensureVisible(find.text('Preguntar a Copilot'));
+    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Rick · Con vida · Humano'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Rick · Con vida · Humano'));
+    await tester.pump();
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.pump();
+    final editor = tester.widget<EditableText>(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+    );
+    expect(editor.focusNode.hasFocus, isTrue);
+    opened.complete();
+    await tester.pumpAndSettle();
+    expect(editor.focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
   testWidgets('nested Copilot routes retain their own turns', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -1776,6 +1823,9 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.pageBack();
+    // Model the platform restoring the query editor while the detail route exits.
+    editor.focusNode.requestFocus();
+    await tester.pump();
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Rick · Con vida · Humano'),
@@ -1901,11 +1951,11 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.textContaining('Rick: Alive · Human'),
+        find.textContaining('Rick: Con vida · Humano'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.textContaining('Rick: Alive · Human'), findsOneWidget);
+      expect(find.textContaining('Rick: Con vida · Humano'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('¿En qué episodios aparece?'),
         -200,

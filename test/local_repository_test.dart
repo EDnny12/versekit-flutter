@@ -2,6 +2,15 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:versekit/core/errors/failure.dart';
+import 'package:versekit/features/research/domain/entities/research_models.dart';
+import 'package:versekit/features/research/presentation/providers/research_providers.dart';
+import 'package:versekit/features/research/presentation/providers/composition_providers.dart';
+
+import 'research_controller_test.dart' as fakes;
+
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:versekit/features/research/data/data_sources/research_data_sources.dart';
@@ -10,7 +19,98 @@ import 'package:versekit/features/research/data/dto/character_dto.dart';
 import 'package:versekit/features/research/data/repositories/research_repository_impl.dart';
 import 'package:versekit/features/research/domain/use_cases/research_use_cases.dart';
 
+class ReadFailingRealLocal extends LocalRepositoryImpl {
+  ReadFailingRealLocal(super.source);
+  bool failReads = false;
+  int dossierReads = 0;
+  int portraitAttempts = 0;
+  @override
+  Future<Either<Failure, List<Dossier>>> dossiers(int profile) {
+    dossierReads++;
+    if (failReads) {
+      return Future.value(const Left(Failure(FailureCode.storage)));
+    }
+    return super.dossiers(profile);
+  }
+
+  @override
+  Future<bool> downloadPortrait(
+    int profile,
+    int character,
+    int generation,
+  ) async {
+    portraitAttempts++;
+    return false;
+  }
+}
+
 void main() {
+  test('committed SQLite mutations publish even if a later dossier read would fail', () async {
+    sqfliteFfiInit();
+    final dir = await Directory.systemTemp.createTemp('versekit-commits-');
+    final source = await LocalDataSource.openAt(
+      path.join(dir.path, 'test.db'),
+      databaseFactoryFfi,
+    );
+    final local = ReadFailingRealLocal(source);
+    try {
+      final profile = (await source.signIn('synthetic'))['id'] as int;
+      for (var i = 1; i <= 11; i++) {
+        await source.save(
+          profile,
+          CharacterDto.fromEntity(fakes.character.copyWith(id: i, name: 'C$i')),
+        );
+      }
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => local),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => false),
+        ],
+      );
+      final sub = container.listen(researchControllerProvider, (_, _) {});
+      try {
+        await container.read(researchControllerProvider.future);
+        final reads = local.dossierReads;
+        local.failReads = true;
+        final controller = container.read(researchControllerProvider.notifier);
+        final old = container
+            .read(researchControllerProvider)
+            .value!
+            .saved
+            .firstWhere((d) => d.character.id == 1)
+            .character;
+        expect(await controller.toggleDossier(profile, old, true), isTrue);
+        final afterRemove = container.read(researchControllerProvider).value!;
+        expect(afterRemove.saved.any((d) => d.character.id == 1), isFalse);
+        expect(
+          afterRemove.saved.firstWhere((d) => d.character.id == 11).atlasSlot,
+          0,
+        );
+        final added = fakes.character.copyWith(id: 12, name: 'C12');
+        expect(await controller.toggleDossier(profile, added, false), isTrue);
+        await Future<void>.delayed(Duration.zero);
+        final afterSave = container.read(researchControllerProvider).value!;
+        expect(
+          afterSave.saved.firstWhere((d) => d.character.id == 12).atlasSlot,
+          10,
+        );
+        expect(afterSave.dossierFailures, isEmpty);
+        expect(local.dossierReads, reads);
+        expect(local.portraitAttempts, 1);
+        final persisted = await source.dossiers(profile);
+        expect(persisted.firstWhere((d) => d.character.id == 11).atlasSlot, 0);
+        expect(persisted.firstWhere((d) => d.character.id == 12).atlasSlot, 10);
+      } finally {
+        sub.close();
+        container.dispose();
+      }
+    } finally {
+      await source.db.close();
+      await dir.delete(recursive: true);
+    }
+  });
+
   for (final version in [3, 4]) {
     test('v$version migration retains portraits and assigns deterministic slots', () async {
       sqfliteFfiInit();
@@ -124,13 +224,15 @@ void main() {
           ),
           isTrue,
         );
-        await source.remove(a, 20);
+        expect(await source.remove(a, 999), isNull);
+        expect(await source.remove(a, 20), (characterId: 11, slot: 0));
         final after = slots(await source.dossiers(a));
         expect(after[11], 0);
         expect(after[30], before[30]);
         expect(after[1], before[1]);
         await source.save(a, CharacterDto.fromEntity(character(12)));
         expect(slots(await source.dossiers(a))[12], 10);
+        expect(await source.remove(a, 12), isNull);
         await source.db.close();
         source = await LocalDataSource.openAt(filename, databaseFactoryFfi);
         expect(slots(await source.dossiers(a))[11], 0);

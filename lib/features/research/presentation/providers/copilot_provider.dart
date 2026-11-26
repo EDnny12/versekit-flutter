@@ -13,6 +13,7 @@ import 'local_model_status_provider.dart';
 import '../../domain/use_cases/interpret_copilot.dart';
 import '../../domain/use_cases/research_use_cases.dart';
 import 'research_providers.dart';
+import '../widgets/research_content.dart' show displayStatus, displaySpecies;
 
 part 'copilot_provider.freezed.dart';
 part 'copilot_provider.g.dart';
@@ -175,7 +176,7 @@ class CopilotController extends _$CopilotController {
       firstChoice: null,
       secondChoice: null,
       summary:
-          '${subject.name}: ${subject.status} · ${subject.species}. Origen: ${subject.origin}. Ubicación: ${subject.location}.',
+          '${subject.name}: ${displayStatus(subject.status)} · ${displaySpecies(subject.species)}. Origen: ${subject.origin}. Ubicación: ${subject.location}.',
       surfaceRevision: state.surfaceRevision + 1,
       message: 'Asistente por reglas · Resumen · Ficha seleccionada',
     );

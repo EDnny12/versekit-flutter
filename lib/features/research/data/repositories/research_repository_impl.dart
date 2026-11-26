@@ -59,7 +59,6 @@ class CatalogRepositoryImpl implements CatalogRepository {
 class LocalRepositoryImpl
     implements
         LocalRepository,
-        AtlasSlotProjection,
         IntelligencePreferencesRepository,
         PortraitRepository {
   LocalRepositoryImpl(this.source, {http.Client Function()? portraitClient})
@@ -297,6 +296,6 @@ class LocalRepositoryImpl
         );
       });
   @override
-  Future<Either<Failure, void>> remove(int profile, int character) =>
+  Future<Either<Failure, AtlasPromotion?>> remove(int profile, int character) =>
       _map(() => source.remove(profile, character));
 }

@@ -565,12 +565,13 @@ class ResearchController extends _$ResearchController {
         return false;
       }
       Dossier? committed;
+      AtlasPromotion? promotion;
       if (saved) {
         final result = await remove.execute(id, character.id);
         if (obsolete || !capturedRef.mounted || revision != _revision) {
           return false;
         }
-        result.fold((f) => throw f, (_) {});
+        promotion = result.fold((f) => throw f, (value) => value);
       } else {
         final result = await save.execute(id, character);
         if (obsolete || !capturedRef.mounted || revision != _revision) {
@@ -582,49 +583,17 @@ class ResearchController extends _$ResearchController {
         return false;
       }
       final now = state.value!;
-      final repository = await capturedRef.read(localRepositoryProvider.future);
-      if (obsolete ||
-          !capturedRef.mounted ||
-          revision != _revision ||
-          state.value?.profile?.id != id) {
-        return false;
-      }
-      List<Dossier> updated;
-      if (repository is AtlasSlotProjection) {
-        final getDossiers = await capturedRef.read(
-          getDossiersUseCaseProvider.future,
-        );
-        final projection = await getDossiers.execute(id);
-        if (obsolete ||
-            !capturedRef.mounted ||
-            revision != _revision ||
-            state.value?.profile?.id != id) {
-          return false;
-        }
-        final latest = state.value!.saved;
-        updated = projection.fold(
-          (failure) => throw failure,
-          (value) => value.map((dossier) {
-            final inMemory = latest
-                .where(
-                  (d) =>
-                      d.character.id == dossier.character.id &&
-                      d.generation == dossier.generation &&
-                      d.savedAt == dossier.savedAt,
-                )
-                .firstOrNull;
-            return inMemory?.hasPortrait == true
-                ? dossier.copyWith(hasPortrait: true)
-                : dossier;
-          }).toList(),
-        );
-      } else {
-        updated = now.saved
-            .where((d) => d.character.id != character.id)
-            .toList();
-        if (committed != null) updated.insert(0, committed);
-      }
-      state = AsyncData(state.value!.copyWith(saved: updated));
+      final updated = now.saved
+          .where((d) => d.character.id != character.id)
+          .map((d) {
+            if (promotion != null && d.character.id == promotion.characterId) {
+              return d.copyWith(atlasSlot: promotion.slot);
+            }
+            return d;
+          })
+          .toList();
+      if (committed != null) updated.insert(0, committed);
+      state = AsyncData(now.copyWith(saved: updated));
       if (committed?.generation != null) {
         unawaited(
           capturedRef.read(portraitDownloadsProvider)((
