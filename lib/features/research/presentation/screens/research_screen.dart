@@ -194,13 +194,18 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
   Future<void> _open(Character c, CharacterSource source) async {
     final current = ref.read(researchControllerProvider).value;
     if (current?.profile == null || current!.signingOut) return;
+    final savedSubject = source == CharacterSource.savedArchive
+        ? current.saved.where((d) => d.character.id == c.id).firstOrNull
+        : null;
+    if (source == CharacterSource.savedArchive && savedSubject == null) return;
+    final character = savedSubject?.character ?? c;
     final id = current.profile!.id;
     final epoch = controller.effectEpoch;
-    if (current.dossierFailures.containsKey(c.id)) {
+    if (current.dossierFailures.containsKey(character.id)) {
       _notice.clear();
     }
     unawaited(
-      controller.recordOpen(c).catchError((Object error) {
+      controller.recordOpen(character).catchError((Object error) {
         if (mounted && _effectsAllowed(epoch, id)) {
           _notice.show(
             context,
@@ -210,12 +215,15 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       }),
     );
     Widget builder(BuildContext context) => DetailScreen(
-      character: c,
+      character: character,
       profileId: id,
       source: source,
-      onCopilot: () => _openCopilot(subject: c, subjectSource: source),
-      onOpenRelated: (character) =>
-          _open(character, CharacterSource.publicCatalog),
+      onCopilot: () => _openCopilot(
+        subject: character,
+        subjectSource: source,
+        savedSubject: savedSubject,
+      ),
+      onOpenRelated: (related) => _open(related, CharacterSource.publicCatalog),
     );
     final PageRoute<void> route =
         Theme.of(context).platform == TargetPlatform.iOS
@@ -224,7 +232,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     final previousRoute = _detailRoute;
     final previousId = _detailId;
     _detailRoute = route;
-    _detailId = c.id;
+    _detailId = character.id;
     await Navigator.of(context).push(route);
     if (identical(_detailRoute, route)) {
       _detailRoute = previousRoute?.isActive == true ? previousRoute : null;
@@ -232,7 +240,11 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     }
   }
 
-  void _openCopilot({Character? subject, CharacterSource? subjectSource}) {
+  void _openCopilot({
+    Character? subject,
+    CharacterSource? subjectSource,
+    Dossier? savedSubject,
+  }) {
     final activeProfileId = profile?.id;
     if (activeProfileId == null || model.signingOut) return;
     searchFocus.unfocus();
@@ -267,6 +279,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
             contextLabel: label,
             subject: subject,
             subjectSource: subjectSource,
+            savedSubject: savedSubject,
             explorer: explorer,
           ),
         ),
@@ -559,6 +572,7 @@ class _CopilotTab extends ConsumerWidget {
     this.contextLabel,
     this.subject,
     this.subjectSource,
+    this.savedSubject,
     this.explorer,
   });
   final int routeId;
@@ -567,6 +581,7 @@ class _CopilotTab extends ConsumerWidget {
   final String? contextLabel;
   final Character? subject;
   final CharacterSource? subjectSource;
+  final Dossier? savedSubject;
   final ExplorerContext? explorer;
   final Future<void> Function(Character, CharacterSource) onOpen;
   @override
@@ -587,11 +602,43 @@ class _CopilotTab extends ConsumerWidget {
             .effectsAllowed(epoch, profileId)) {
       return const SizedBox.shrink();
     }
+    Dossier? currentSavedSubject() {
+      final current = ref.read(researchControllerProvider).value;
+      if (current?.profile?.id != profileId ||
+          current?.signingOut == true ||
+          !ref
+              .read(researchControllerProvider.notifier)
+              .effectsAllowed(epoch, profileId)) {
+        return null;
+      }
+      final saved = current?.saved ?? const [];
+      return saved
+          .where(
+            (d) =>
+                d.character.id == savedSubject?.character.id &&
+                d.generation == savedSubject?.generation &&
+                d.savedAt == savedSubject?.savedAt,
+          )
+          .firstOrNull;
+    }
+
+    final effectiveSubject = subjectSource == CharacterSource.savedArchive
+        ? currentSavedSubject()?.character
+        : subject;
     return CopilotScreen(
       profileId: value.$1!,
       routeId: routeId,
-      contextLabel: contextLabel?.isEmpty == true ? null : contextLabel,
-      subject: subject,
+      contextLabel:
+          subjectSource == CharacterSource.savedArchive &&
+              effectiveSubject == null
+          ? null
+          : contextLabel?.isEmpty == true
+          ? null
+          : contextLabel,
+      subject: effectiveSubject,
+      resolveSubject: subjectSource == CharacterSource.savedArchive
+          ? () => currentSavedSubject()?.character
+          : null,
       subjectSource: subjectSource ?? CharacterSource.publicCatalog,
       onOpenSubject: (character) async {
         if (!ref
@@ -599,7 +646,12 @@ class _CopilotTab extends ConsumerWidget {
             .effectsAllowed(epoch, profileId)) {
           return;
         }
-        if (subject != null &&
+        if (subjectSource == CharacterSource.savedArchive) {
+          final member = currentSavedSubject();
+          if (member != null && member.character.id == character.id) {
+            await onOpen(member.character, CharacterSource.savedArchive);
+          }
+        } else if (subject != null &&
             subject!.id == character.id &&
             subjectSource != null) {
           await onOpen(subject!, subjectSource!);

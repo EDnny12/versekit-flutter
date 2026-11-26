@@ -262,6 +262,139 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  for (final deleteFromSubject in [true, false]) {
+    testWidgets(
+      'deleted archived subject is cleared (nested: $deleteFromSubject)',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            localRepositoryProvider.overrideWith(
+              (ref) async => SavedWithGeneration(),
+            ),
+            catalogRepositoryProvider.overrideWith(
+              (ref) => fakes.FakeCatalog(),
+            ),
+            knownOfflineProvider.overrideWithValue(() async => true),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const VerseKitApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Rick'));
+        await tester.pumpAndSettle();
+        if (deleteFromSubject) {
+          await tester.scrollUntilVisible(
+            find.text('Investigar con Copilot'),
+            200,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await tester.tap(find.text('Investigar con Copilot'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('¿En qué episodios aparece?'));
+          await tester.pumpAndSettle();
+          final field = find.widgetWithText(
+            TextField,
+            'Consulta de investigación',
+          );
+          await tester.scrollUntilVisible(
+            field,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.enterText(field, 'Borrador');
+          await tester.scrollUntilVisible(
+            find.text('Abrir ficha'),
+            -200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.tap(find.text('Abrir ficha'));
+          await tester.pumpAndSettle();
+        }
+        await tester.ensureVisible(find.text('Quitar expediente'));
+        await tester.tap(find.text('Quitar expediente'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Quitar').last);
+        await tester.pumpAndSettle();
+        if (deleteFromSubject) {
+          await tester.tap(find.byTooltip('Atrás'));
+        } else {
+          await tester.ensureVisible(find.text('Investigar con Copilot'));
+          await tester.tap(find.text('Investigar con Copilot'));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Contexto: Rick'), findsNothing);
+        expect(find.text('Abrir ficha'), findsNothing);
+        expect(find.text('Consultar datos'), findsNothing);
+        expect(find.text('¿En qué episodios aparece?'), findsNothing);
+        expect(
+          find.textContaining('Episodios · Expediente guardado'),
+          findsNothing,
+        );
+        if (deleteFromSubject) {
+          final field = find.widgetWithText(
+            TextField,
+            'Consulta de investigación',
+          );
+          expect(tester.widget<TextField>(field).controller!.text, 'Borrador');
+          expect(tester.testTextInput.isVisible, isFalse);
+          await container
+              .read(researchControllerProvider.notifier)
+              .toggleDossier(1, fakes.character, false);
+          await tester.pumpAndSettle();
+          expect(find.text('Contexto: Rick'), findsNothing);
+          expect(find.text('Abrir ficha'), findsNothing);
+        }
+      },
+    );
+  }
+
+  testWidgets('public subject remains public after same-ID saved removal', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => SavedWithGeneration(),
+          ),
+          catalogRepositoryProvider.overrideWith((ref) => DualSourceCatalog()),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+        child: const VerseKitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Explorar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Public Rick'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Quitar expediente'));
+    await tester.tap(find.text('Quitar expediente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitar').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Investigar con Copilot'));
+    await tester.tap(find.text('Investigar con Copilot'));
+    await tester.pumpAndSettle();
+    expect(find.text('Contexto: Public Rick'), findsOneWidget);
+    expect(
+      find.textContaining('Ficha seleccionada · Catálogo público'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('¿En qué episodios aparece?'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('Episodios · Catálogo público'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Episodios · Catálogo público'), findsOneWidget);
+  });
   testWidgets('catalog species and saved semantics follow the real app flow', (
     tester,
   ) async {

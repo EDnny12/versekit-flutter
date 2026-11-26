@@ -37,6 +37,7 @@ class CopilotScreen extends ConsumerStatefulWidget {
     this.subject,
     this.subjectSource = CharacterSource.publicCatalog,
     this.onOpenSubject,
+    this.resolveSubject,
     this.explorer,
   });
   final int profileId;
@@ -47,6 +48,7 @@ class CopilotScreen extends ConsumerStatefulWidget {
   final Character? subject;
   final CharacterSource subjectSource;
   final FutureOr<void> Function(Character)? onOpenSubject;
+  final Character? Function()? resolveSubject;
   final ExplorerContext? explorer;
   @override
   ConsumerState<CopilotScreen> createState() => _CopilotScreenState();
@@ -225,13 +227,23 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
         widget.subject != null &&
         RegExp(r'^[¿? ]*(resume este personaje|resumen del personaje)[?.! ]*$')
             .hasMatch(normalized)) {
-      controller.subjectSummary(widget.subject!, widget.subjectSource);
+      final subject = widget.resolveSubject == null
+          ? widget.subject
+          : widget.resolveSubject!();
+      if (subject != null) {
+        controller.subjectSummary(subject, widget.subjectSource);
+      }
     } else if (!contextRemoved &&
         widget.subject != null &&
         RegExp(
           r'^[¿? ]*(en que episodios aparece|muestrame sus episodios)[?.! ]*$',
         ).hasMatch(normalized.replaceAll('é', 'e').replaceAll('á', 'a'))) {
-      controller.subjectEpisodes(widget.subject!, widget.subjectSource);
+      final subject = widget.resolveSubject == null
+          ? widget.subject
+          : widget.resolveSubject!();
+      if (subject != null) {
+        controller.subjectEpisodes(subject, widget.subjectSource);
+      }
     } else {
       controller.submit(input.text, widget.characters);
     }
@@ -370,14 +382,20 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
               alignment: Alignment.centerLeft,
               child: ActionChip(
                 label: const Text('¿En qué episodios aparece?'),
-                onPressed: () => ref
-                    .read(
-                      copilotControllerProvider(
-                        widget.profileId,
-                        routeId: widget.routeId,
-                      ).notifier,
-                    )
-                    .subjectEpisodes(widget.subject!, widget.subjectSource),
+                onPressed: () {
+                  final subject = widget.resolveSubject == null
+                      ? widget.subject
+                      : widget.resolveSubject!();
+                  if (subject == null) return;
+                  ref
+                      .read(
+                        copilotControllerProvider(
+                          widget.profileId,
+                          routeId: widget.routeId,
+                        ).notifier,
+                      )
+                      .subjectEpisodes(subject, widget.subjectSource);
+                },
               ),
             ),
             Card(
@@ -392,9 +410,13 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                   OverflowBar(
                     children: [
                       TextButton(
-                        onPressed: () => setState(
-                          () => showSubjectFacts = !showSubjectFacts,
-                        ),
+                        onPressed: () {
+                          if (widget.resolveSubject != null &&
+                              widget.resolveSubject!() == null) {
+                            return;
+                          }
+                          setState(() => showSubjectFacts = !showSubjectFacts);
+                        },
                         child: Text(
                           showSubjectFacts
                               ? 'Ocultar datos'
