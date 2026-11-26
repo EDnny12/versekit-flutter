@@ -9,6 +9,7 @@ part 'local_model_status_provider.g.dart';
 @Riverpod(keepAlive: true, retry: noRetry)
 class LocalModelStatus extends _$LocalModelStatus {
   bool _preparing = false;
+  bool get preparing => _preparing;
   int _statusRevision = 0;
   @override
   Future<String> build() async {
@@ -35,7 +36,7 @@ class LocalModelStatus extends _$LocalModelStatus {
   }
 
   Future<void> prepare() async {
-    if (_preparing) return;
+    if (_preparing || !{'downloadable', 'failed'}.contains(state.value)) return;
     _preparing = true;
     _statusRevision++;
     final capturedRef = ref;

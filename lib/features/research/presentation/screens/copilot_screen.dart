@@ -69,6 +69,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   bool contextRemoved = false;
   bool showSubjectFacts = false;
   bool contextChanging = false;
+  bool showComparisonExample = false;
   @override
   void initState() {
     super.initState();
@@ -414,11 +415,13 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                 onPressed: () {
                   if (input.text.trim().isEmpty) {
                     input.text = 'compara Rick Sanchez y Morty Smith';
+                    queryFocus.requestFocus();
+                    input.selection = TextSelection.collapsed(
+                      offset: input.text.length,
+                    );
+                  } else {
+                    setState(() => showComparisonExample = true);
                   }
-                  queryFocus.requestFocus();
-                  input.selection = TextSelection.collapsed(
-                    offset: input.text.length,
-                  );
                 },
               ),
               ActionChip(
@@ -436,6 +439,27 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
               ),
             ],
           ),
+          if (showComparisonExample)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                label: const Text('Comparar Rick Sanchez y Morty Smith'),
+                onPressed: () {
+                  ref
+                      .read(
+                        copilotControllerProvider(
+                          widget.profileId,
+                          routeId: widget.routeId,
+                        ).notifier,
+                      )
+                      .submit(
+                        'compara Rick Sanchez y Morty Smith',
+                        widget.characters,
+                      );
+                  setState(() => showComparisonExample = false);
+                },
+              ),
+            ),
           IntelligenceSettings(profileId: widget.profileId),
           if (!contextRemoved && widget.contextLabel != null)
             Align(

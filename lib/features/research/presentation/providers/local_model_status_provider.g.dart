@@ -33,7 +33,7 @@ final class LocalModelStatusProvider
   LocalModelStatus create() => LocalModelStatus();
 }
 
-String _$localModelStatusHash() => r'8be5d95c1149701f2286005fe85f2e50312c161f';
+String _$localModelStatusHash() => r'e18fed292ebbc682eee8e26da5ab69cc41b1a826';
 
 abstract class _$LocalModelStatus extends $AsyncNotifier<String> {
   FutureOr<String> build();

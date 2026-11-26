@@ -15,6 +15,9 @@ class IntelligenceSettings extends ConsumerWidget {
     final status = ref.watch(localModelStatusProvider).value;
     final incompatible = _incompatible(status);
     return settings.when(
+      skipLoadingOnRefresh: false,
+      skipLoadingOnReload: false,
+      skipError: false,
       loading: () => const ListTile(title: Text('Cargando preferencias…')),
       error: (_, _) => ListTile(
         title: const Text('No se pudieron cargar las preferencias.'),
@@ -46,19 +49,33 @@ class IntelligenceSettings extends ConsumerWidget {
               showDragHandle: true,
               builder: (context) => Consumer(
                 builder: (context, ref, _) {
-                  final current = ref
-                      .watch(intelligenceSettingsProvider(profileId))
-                      .value;
+                  final currentState = ref.watch(
+                    intelligenceSettingsProvider(profileId),
+                  );
+                  final current =
+                      currentState.hasError || currentState.isLoading
+                      ? null
+                      : currentState.value;
                   final status = ref.watch(localModelStatusProvider).value;
                   final incompatible = _incompatible(status);
-                  final showLocal = const {
-                    'available',
-                    'downloadable',
-                    'downloading',
-                    'failed',
-                    'disabled',
-                    'not-ready',
-                  }.contains(status);
+                  final showLocal =
+                      const {
+                        'available',
+                        'downloadable',
+                        'downloading',
+                        'failed',
+                        'disabled',
+                        'not-ready',
+                      }.contains(status) ||
+                      (status == 'checking' &&
+                          ref
+                              .read(localModelStatusProvider.notifier)
+                              .preparing);
+                  if (currentState.isLoading) {
+                    return const SafeArea(
+                      child: ListTile(title: Text('Guardando preferencias…')),
+                    );
+                  }
                   if (current == null) {
                     return SafeArea(
                       child: ListTile(

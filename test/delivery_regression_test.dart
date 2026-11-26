@@ -361,6 +361,156 @@ void main() {
     );
   });
 
+  testWidgets(
+    'open picker shows failed revocation and retries pending choice',
+    (tester) async {
+      final repository = FailingPreferenceLocal();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => repository),
+            localComposerProvider.overrideWith(
+              (ref) => StatusLocal('unavailable'),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: ui_settings.IntelligenceSettings(profileId: 1),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cómo responde Astrolabio'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Respuestas básicas'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('En la nube')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.byIcon(Icons.check)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Reintentar')),
+        findsOneWidget,
+      );
+      repository.fail = false;
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Reintentar')),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.value.mode, IntelligenceMode.rules);
+      expect(repository.value.cloudConsent, isFalse);
+      expect(
+        find.descendant(of: sheet, matching: find.byIcon(Icons.check)),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('local choice stays selected while preparation checks', (
+    tester,
+  ) async {
+    final repository = intelligence.PreferenceLocal()
+      ..value = const IntelligencePreferences(mode: IntelligenceMode.local);
+    final local = intelligence.DownloadingLocal();
+    addTearDown(() async => local.events.close());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => repository),
+          localComposerProvider.overrideWith((ref) => local),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: ui_settings.IntelligenceSettings(profileId: 1)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Preparar'));
+    await tester.pump();
+    await tester.tap(find.text('Cómo responde Astrolabio'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.text('En el dispositivo')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.byIcon(Icons.check)),
+      findsOneWidget,
+    );
+    local.pending.complete('available');
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('unverified checking does not expose local option', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => intelligence.PreferenceLocal(),
+          ),
+          localComposerProvider.overrideWith((ref) => StatusLocal('checking')),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: ui_settings.IntelligenceSettings(profileId: 1)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cómo responde Astrolabio'));
+    await tester.pumpAndSettle();
+    expect(find.text('En el dispositivo'), findsNothing);
+  });
+
+  testWidgets(
+    'comparison example executes without replacing an existing draft',
+    (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => intelligence.PreferenceLocal(),
+          ),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: CopilotScreen(
+                profileId: 1,
+                characters: const [intelligence.rick, intelligence.morty],
+                onOpen: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextField, 'Consulta de investigación');
+      await tester.enterText(field, 'mi borrador');
+      await tester.tap(find.text('Comparar personajes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Comparar Rick Sanchez y Morty Smith'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, 'mi borrador');
+      expect(
+        container.read(copilotControllerProvider(1)).summary,
+        contains('Morty'),
+      );
+    },
+  );
+
   testWidgets('busy route cannot cancel a different route owner', (
     tester,
   ) async {
