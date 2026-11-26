@@ -13,6 +13,8 @@ class VerseKitApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'VerseKit',
     debugShowCheckedModeBanner: false,
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    supportedLocales: const [Locale('es')],
     theme: verseKitTheme,
     builder: (context, child) =>
         !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS

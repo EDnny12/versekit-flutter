@@ -247,6 +247,35 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
 
 void main() {
   testWidgets(
+    'framework navigation semantics use Spanish on an English device',
+    (tester) async {
+      tester.platformDispatcher.localeTestValue = const Locale('en', 'US');
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+            catalogRepositoryProvider.overrideWith(
+              (ref) => fakes.FakeCatalog(),
+            ),
+            knownOfflineProvider.overrideWithValue(() async => true),
+          ],
+          child: const VerseKitApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp('Pestaña 1 de 3')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Pestaña 2 de 3')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Pestaña 3 de 3')), findsOneWidget);
+      await tester.tap(find.text('Rick'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Atrás'), findsOneWidget);
+      expect(find.bySemanticsLabel('Atrás'), findsOneWidget);
+      semantics.dispose();
+    },
+  );
+  testWidgets(
     'scroll appends once, preserves results on failure, retries and stops at end',
     (tester) async {
       final catalog = ScrollCatalog();
@@ -959,7 +988,7 @@ void main() {
     await tester.tap(find.text('Rick'));
     await tester.pumpAndSettle();
     expect(find.text('Ficha de investigación'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
     expect(find.text('Rick'), findsOneWidget);
   });
@@ -1051,7 +1080,7 @@ void main() {
       await tester.tap(find.text('Rick Alive · Con vida · Humano'));
       await tester.pumpAndSettle();
       expect(find.text('Ficha de investigación'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Atrás'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byTooltip('Quitar contexto'),
@@ -1062,7 +1091,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ver resultados de esta búsqueda'), findsNothing);
       expect(find.text('Rick Alive · Con vida · Humano'), findsNothing);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Atrás'));
       await tester.pumpAndSettle();
       expect(container.read(researchControllerProvider).value!.query, 'Rick');
       expect(container.read(researchControllerProvider).value!.status, 'alive');
@@ -1290,7 +1319,7 @@ void main() {
       await tester.tap(find.text('Rick 79'));
       await tester.pumpAndSettle();
       expect(find.text('Ficha de investigación'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Atrás'));
       await tester.pumpAndSettle();
       expect(scroll.offset, deepOffset);
       expect(find.byKey(const ValueKey('search-1')), findsNothing);
@@ -1785,7 +1814,7 @@ void main() {
         await tester.ensureVisible(find.text('Guardar expediente'));
         await tester.tap(find.text('Guardar expediente'));
         await tester.pump();
-        await tester.pageBack();
+        await tester.tap(find.byTooltip('Atrás'));
         await tester.pumpAndSettle();
         local.pendingSave!.complete(
           fail ? const Left(Failure(FailureCode.storage)) : const Right(null),
@@ -1858,7 +1887,7 @@ void main() {
     await tester.ensureVisible(find.text('Guardar expediente'));
     await tester.tap(find.text('Guardar expediente'));
     await tester.pump();
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
@@ -2464,9 +2493,9 @@ void main() {
       find.textContaining('no hay episodios verificables'),
       findsOneWidget,
     );
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Atrás'));
     // Model the platform restoring the query editor while the detail route exits.
     editor.focusNode.requestFocus();
     await tester.pump();
@@ -2725,7 +2754,7 @@ void main() {
       );
       await tester.tap(find.text('Abrir ficha'));
       await tester.pumpAndSettle();
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Atrás'));
       editor.focusNode.requestFocus();
       await tester.pump();
       await tester.pumpAndSettle();
@@ -3141,7 +3170,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar').last);
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
     expect(find.text('Rick · Con vida · Humano'), findsNothing);
     expect(find.textContaining('No hay coincidencias'), findsOneWidget);
