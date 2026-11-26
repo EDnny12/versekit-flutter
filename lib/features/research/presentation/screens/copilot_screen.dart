@@ -12,6 +12,19 @@ import '../widgets/local_result_surface.dart';
 import '../widgets/intelligence_settings.dart';
 import '../widgets/research_content.dart';
 
+class ExplorerContext {
+  ExplorerContext({
+    required this.query,
+    required this.status,
+    required this.ready,
+    required List<Character> results,
+  }) : results = List.unmodifiable(results);
+  final String query;
+  final String status;
+  final bool ready;
+  final List<Character> results;
+}
+
 class CopilotScreen extends ConsumerStatefulWidget {
   const CopilotScreen({
     super.key,
@@ -21,6 +34,7 @@ class CopilotScreen extends ConsumerStatefulWidget {
     required this.onOpen,
     this.contextLabel,
     this.subject,
+    this.explorer,
   });
   final int profileId;
   final int routeId;
@@ -28,6 +42,7 @@ class CopilotScreen extends ConsumerStatefulWidget {
   final FutureOr<void> Function(Character) onOpen;
   final String? contextLabel;
   final Character? subject;
+  final ExplorerContext? explorer;
   @override
   ConsumerState<CopilotScreen> createState() => _CopilotScreenState();
 }
@@ -53,7 +68,8 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   @override
   void didUpdateWidget(covariant CopilotScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.subject != widget.subject ||
+    if (oldWidget.explorer != widget.explorer ||
+        oldWidget.subject != widget.subject ||
         oldWidget.contextLabel != widget.contextLabel ||
         oldWidget.profileId != widget.profileId ||
         oldWidget.routeId != widget.routeId) {
@@ -261,8 +277,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
         final right = widget.characters.firstWhere(
           (c) => c.id == matches![1].id,
         );
-        summary =
-            '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}';
+        summary = comparisonSummary(left, right);
       }
     }
     return Listener(
@@ -317,6 +332,30 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                 },
               ),
             ),
+          if (!contextRemoved && widget.explorer != null) ...[
+            Text(
+              'Búsqueda: ${widget.explorer!.query.trim().isEmpty ? 'Todos los nombres' : widget.explorer!.query} · Estado: ${StatusFilter.label(widget.explorer!.status)}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                label: const Text('Ver resultados de esta búsqueda'),
+                onPressed: () => ref
+                    .read(
+                      copilotControllerProvider(
+                        widget.profileId,
+                        routeId: widget.routeId,
+                      ).notifier,
+                    )
+                    .showExplorerResults(
+                      widget.explorer!.results,
+                      ready: widget.explorer!.ready,
+                    ),
+              ),
+            ),
+          ],
           if (!contextRemoved && widget.subject != null) ...[
             Align(
               alignment: Alignment.centerLeft,
@@ -365,7 +404,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                         '${displayStatus(widget.subject!.status)} · ${displaySpecies(widget.subject!.species)}',
                       ),
                       subtitle: Text(
-                        'Origen: ${widget.subject!.origin}\nUbicación: ${widget.subject!.location}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ficha del catálogo público',
+                        'Origen: ${displayCatalogName(widget.subject!.origin)}\nUbicación: ${displayCatalogName(widget.subject!.location)}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ficha del catálogo público',
                       ),
                     ),
                 ],
@@ -496,7 +535,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                         DropdownMenuItem(
                           value: c.id,
                           child: Text(
-                            '${c.name} · ${c.status} · #${c.id}',
+                            '${c.name} · ${displayStatus(c.status)} · #${c.id}',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),

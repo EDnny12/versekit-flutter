@@ -39,17 +39,12 @@ class IosHeader extends StatelessWidget {
                   ),
           ),
           GlassAppBar(
-            title: Text(title),
+            title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
             leading: leading,
+            actions: trailing == null ? null : [trailing!],
+            centerTitle: trailing == null,
             toolbarHeight: toolbarHeight,
           ),
-          if (trailing != null)
-            Positioned(
-              right: 8,
-              bottom: 0,
-              height: toolbarHeight,
-              child: trailing!,
-            ),
         ],
       ),
     );

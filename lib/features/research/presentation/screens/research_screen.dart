@@ -232,13 +232,24 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
   void _openCopilot({Character? subject}) {
     final activeProfileId = profile?.id;
     if (activeProfileId == null || model.signingOut) return;
+    searchFocus.unfocus();
     final label =
         subject?.name ??
         switch (tab) {
           0 => 'Atlas',
-          1 => '',
+          1 => 'Explorar',
           _ => 'Archivo',
         };
+    final explorer = subject == null && tab == 1
+        ? ExplorerContext(
+            query: model.query,
+            status: model.status,
+            ready: !model.loading && !model.error,
+            results: !model.loading && !model.error
+                ? model.results.where((c) => c.id > 0).toList()
+                : const [],
+          )
+        : null;
     final routeId = ++_nextCopilotRouteId;
     final epoch = controller.effectEpoch;
     Navigator.of(context).push(
@@ -252,6 +263,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
             onOpen: _open,
             contextLabel: label,
             subject: subject,
+            explorer: explorer,
           ),
         ),
       ),
@@ -382,16 +394,19 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           tooltip: 'Buscar personajes',
           onPressed: _openGlobalSearch,
           icon: const Icon(Icons.search),
         ),
         IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           tooltip: 'Abrir Copilot',
           onPressed: _openCopilot,
           icon: const Icon(Icons.auto_awesome_outlined),
         ),
         IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           tooltip: 'Perfil',
           onPressed: () => openPanel(
             ProfileScreen(
@@ -482,7 +497,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
         extendBody: true,
         edgeFade: false,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: IosHeader(title: '', trailing: actions),
+        appBar: IosHeader(title: 'VerseKit', trailing: actions),
         bottomBar: reduced
             ? cupertino.CupertinoTabBar(
                 currentIndex: tab,
@@ -534,12 +549,14 @@ class _CopilotTab extends ConsumerWidget {
     required this.onOpen,
     this.contextLabel,
     this.subject,
+    this.explorer,
   });
   final int routeId;
   final int profileId;
   final int epoch;
   final String? contextLabel;
   final Character? subject;
+  final ExplorerContext? explorer;
   final Future<void> Function(Character) onOpen;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -564,6 +581,7 @@ class _CopilotTab extends ConsumerWidget {
       routeId: routeId,
       contextLabel: contextLabel?.isEmpty == true ? null : contextLabel,
       subject: subject,
+      explorer: explorer,
       key: ValueKey('copilot-${value.$1}-$routeId'),
       characters: value.$2.map((d) => d.character).toList(),
       onOpen: (character) async {

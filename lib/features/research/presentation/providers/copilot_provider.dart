@@ -13,7 +13,8 @@ import 'local_model_status_provider.dart';
 import '../../domain/use_cases/interpret_copilot.dart';
 import '../../domain/use_cases/research_use_cases.dart';
 import 'research_providers.dart';
-import '../widgets/research_content.dart' show displayStatus, displaySpecies;
+import '../widgets/research_content.dart'
+    show displayStatus, displaySpecies, displayCatalogName;
 
 part 'copilot_provider.freezed.dart';
 part 'copilot_provider.g.dart';
@@ -30,6 +31,9 @@ void invalidateCopilotForProfile(ProviderContainer container, int profileId) {
     }
   }
 }
+
+String comparisonSummary(Character left, Character right) =>
+    '${left.name}: ${displayStatus(left.status)}, ${displaySpecies(left.species)} · ${right.name}: ${displayStatus(right.status)}, ${displaySpecies(right.species)}';
 
 @riverpod
 SearchSavedCharacters searchSavedCharactersUseCase(Ref ref) =>
@@ -158,6 +162,39 @@ class CopilotController extends _$CopilotController {
     );
   }
 
+  void showExplorerResults(List<Character> results, {required bool ready}) {
+    if (_generationActive) {
+      ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
+    }
+    _generationActive = false;
+    _revision++;
+    _lastQuery = null;
+    _filterOverridden = false;
+    _nameOverridden = false;
+    state = state.copyWith(
+      activeName: '',
+      filter: '',
+      comparisonPublic: false,
+      loading: false,
+      matches: List.unmodifiable(results),
+      publicResults: true,
+      summary: null,
+      nameSearchActive: false,
+      comparisonMode: false,
+      localSearchSource: null,
+      comparisonFirst: null,
+      comparisonSecond: null,
+      firstChoice: null,
+      secondChoice: null,
+      surfaceRevision: state.surfaceRevision + 1,
+      message: !ready
+          ? 'No hay resultados visibles en Explorar en este momento.'
+          : results.isEmpty
+          ? 'No hay resultados en esta búsqueda.'
+          : 'Asistente por reglas · Resultados visibles del catálogo',
+    );
+  }
+
   void subjectSummary(Character subject) {
     if (_generationActive) {
       ref.read(routeCompositionProvider).cancel(owner: _routeOwner);
@@ -176,7 +213,7 @@ class CopilotController extends _$CopilotController {
       firstChoice: null,
       secondChoice: null,
       summary:
-          '${subject.name}: ${displayStatus(subject.status)} · ${displaySpecies(subject.species)}. Origen: ${subject.origin}. Ubicación: ${subject.location}.',
+          '${subject.name}: ${displayStatus(subject.status)} · ${displaySpecies(subject.species)}. Origen: ${displayCatalogName(subject.origin)}. Ubicación: ${displayCatalogName(subject.location)}.',
       surfaceRevision: state.surfaceRevision + 1,
       message: 'Asistente por reglas · Resumen · Ficha seleccionada',
     );
@@ -431,8 +468,7 @@ class CopilotController extends _$CopilotController {
                 loading: false,
                 matches: [left, right],
                 publicResults: false,
-                summary:
-                    '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+                summary: comparisonSummary(left, right),
                 surfaceRevision: state.surfaceRevision + 1,
                 message:
                     '${capturedRef.read(localComposerProvider).label} · Comparación local',
@@ -565,8 +601,7 @@ class CopilotController extends _$CopilotController {
             loading: false,
             publicResults: true,
             matches: matches,
-            summary:
-                '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+            summary: comparisonSummary(left, right),
             surfaceRevision: state.surfaceRevision + 1,
             message: 'Asistente por reglas · Comparación · API pública',
           );
@@ -823,7 +858,10 @@ class CopilotController extends _$CopilotController {
       }
       final summary = matches.isNotEmpty && modelResult.plan.layout == 'summary'
           ? matches
-                .map((c) => '${c.name}: ${c.status}, ${c.species}')
+                .map(
+                  (c) =>
+                      '${c.name}: ${displayStatus(c.status)}, ${displaySpecies(c.species)}',
+                )
                 .join(' · ')
           : null;
       state = state.copyWith(
@@ -860,8 +898,7 @@ class CopilotController extends _$CopilotController {
       loading: false,
       matches: [left, right],
       publicResults: false,
-      summary:
-          '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+      summary: comparisonSummary(left, right),
       surfaceRevision: state.surfaceRevision + 1,
       message: 'Asistente por reglas · Comparación · Expedientes locales',
     );
@@ -945,8 +982,7 @@ class CopilotController extends _$CopilotController {
       comparisonSecond: null,
       firstChoice: null,
       secondChoice: null,
-      summary:
-          '${left.name}: ${left.status}, ${left.species} · ${right.name}: ${right.status}, ${right.species}',
+      summary: comparisonSummary(left, right),
       surfaceRevision: state.surfaceRevision + 1,
       message:
           'Asistente por reglas · Comparación · ${state.comparisonPublic ? 'API pública' : 'Expedientes locales'}',

@@ -6,6 +6,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:versekit/main.dart' as startup;
 import 'package:versekit/app.dart';
 import 'package:versekit/core/errors/failure.dart';
+import 'package:versekit/core/widgets/ios_header.dart';
 import 'package:versekit/features/research/domain/entities/research_models.dart';
 import 'package:versekit/features/research/presentation/providers/research_providers.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -83,5 +84,58 @@ void main() {
     await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('explore-scroll')), findsOneWidget);
+  });
+  testWidgets('compact iOS header exposes title and large-text actions', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: GlassAccessibilityScope(
+          reduceTransparency: true,
+          child: Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: IosHeader(
+                title: 'VerseKit',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final label in [
+                      'Buscar personajes',
+                      'Abrir Copilot',
+                      'Perfil',
+                    ])
+                      IconButton(
+                        tooltip: label,
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        onPressed: () {},
+                        icon: const Icon(Icons.circle),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final title = tester.getRect(find.text('VerseKit'));
+    for (final label in ['Buscar personajes', 'Abrir Copilot', 'Perfil']) {
+      final rect = tester.getRect(find.byTooltip(label));
+      expect(rect.width, greaterThanOrEqualTo(44));
+      expect(rect.height, greaterThanOrEqualTo(44));
+      expect(rect.overlaps(title), isFalse);
+    }
+    expect(tester.takeException(), isNull);
   });
 }

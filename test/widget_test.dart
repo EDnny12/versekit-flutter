@@ -118,6 +118,41 @@ class ForcedConnection extends PublicConnection {
   ConnectivityState build() => value;
 }
 
+class FilteredExplorerCatalog extends fakes.FakeCatalog {
+  int calls = 0;
+  @override
+  Future<Either<Failure, CatalogPage>> search(
+    String query,
+    String status,
+    int page,
+  ) async {
+    calls++;
+    final values = [
+      fakes.character.copyWith(id: 1, name: 'Rick Alive', status: 'Alive'),
+      fakes.character.copyWith(id: 2, name: 'Rick Dead', status: 'Dead'),
+      fakes.character.copyWith(id: 3, name: 'Morty Alive', status: 'Alive'),
+      for (var i = 0; i < 20; i++)
+        fakes.character.copyWith(
+          id: i + 10,
+          name: 'Rick Extra $i',
+          status: 'Alive',
+        ),
+    ];
+    return Right(
+      CatalogPage(
+        characters: values
+            .where(
+              (c) =>
+                  c.name.toLowerCase().contains(query.toLowerCase()) &&
+                  (status.isEmpty || c.status.toLowerCase() == status),
+            )
+            .toList(),
+        hasNext: false,
+      ),
+    );
+  }
+}
+
 class CountingCatalog extends fakes.PagedCatalog {
   int calls = 0;
   @override
@@ -930,6 +965,231 @@ void main() {
     await tester.tap(find.text('Ver todos en Archivo (20)'));
     await tester.pumpAndSettle();
     expect(find.textContaining('20 fichas guardadas'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Explorer context exposes only current filtered results and preserves search',
+    (tester) async {
+      final catalog = FilteredExplorerCatalog();
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          catalogRepositoryProvider.overrideWith((ref) => catalog),
+          knownOfflineProvider.overrideWithValue(() async => true),
+          publicConnectionProvider.overrideWith(
+            () => ForcedConnection(ConnectivityState.offline),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const VerseKitApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explorar').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Rick');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Con vida').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Rick Alive'), findsOneWidget);
+      expect(find.text('Rick Dead'), findsNothing);
+      final scroll = tester
+          .widget<CustomScrollView>(
+            find.byKey(const ValueKey('explore-scroll')),
+          )
+          .controller!;
+      scroll.jumpTo(150);
+      await tester.pumpAndSettle();
+      final before = scroll.offset;
+      expect(before, greaterThan(0));
+      await tester.tap(find.byTooltip('Abrir Copilot'));
+      await tester.pumpAndSettle();
+      expect(find.text('Contexto: Explorar'), findsOneWidget);
+      expect(
+        find.textContaining('Búsqueda: Rick · Estado: Con vida'),
+        findsOneWidget,
+      );
+      final calls = catalog.calls;
+      await tester.tap(find.text('Ver resultados de esta búsqueda'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Rick Alive · Con vida · Humano'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Rick Dead · Fallecido · Humano'), findsNothing);
+      expect(catalog.calls, calls);
+      await tester.tap(find.text('Rick Alive · Con vida · Humano'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ficha de investigación'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byTooltip('Quitar contexto'),
+        -150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byTooltip('Quitar contexto'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ver resultados de esta búsqueda'), findsNothing);
+      expect(find.text('Rick Alive · Con vida · Humano'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(container.read(researchControllerProvider).value!.query, 'Rick');
+      expect(container.read(researchControllerProvider).value!.status, 'alive');
+      expect(scroll.offset, before);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isFalse,
+      );
+      expect(tester.testTextInput.isVisible, isFalse);
+    },
+  );
+
+  testWidgets(
+    'filter-only Explorer context presents matching visible results',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith(
+              (ref) async => fakes.FakeLocal(),
+            ),
+            catalogRepositoryProvider.overrideWith(
+              (ref) => FilteredExplorerCatalog(),
+            ),
+            knownOfflineProvider.overrideWithValue(() async => true),
+            publicConnectionProvider.overrideWith(
+              () => ForcedConnection(ConnectivityState.offline),
+            ),
+          ],
+          child: const VerseKitApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explorar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Con vida').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Abrir Copilot'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Búsqueda: Todos los nombres · Estado: Con vida'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Ver resultados de esta búsqueda'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Morty Alive · Con vida · Humano'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Rick Dead · Fallecido · Humano'), findsNothing);
+    },
+  );
+
+  testWidgets('empty Explorer context reports no results and can be removed', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: CopilotScreen(
+              profileId: 1,
+              characters: const [],
+              onOpen: (_) {},
+              contextLabel: 'Explorar',
+              explorer: ExplorerContext(
+                query: '',
+                status: '',
+                ready: true,
+                results: const [],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver resultados de esta búsqueda'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('No hay resultados en esta búsqueda.'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('No hay resultados en esta búsqueda.'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Quitar contexto'),
+      -150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byTooltip('Quitar contexto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ver resultados de esta búsqueda'), findsNothing);
+    expect(find.text('No hay resultados en esta búsqueda.'), findsNothing);
+  });
+
+  testWidgets('iOS header keeps title and actions distinct at large text', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.iOS),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const GlassAccessibilityScope(
+            reduceTransparency: true,
+            child: ResearchApp(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('VerseKit'), findsOneWidget);
+    expect(find.bySemanticsLabel('VerseKit'), findsOneWidget);
+    final title = tester.getRect(find.text('VerseKit'));
+    for (final tooltip in ['Buscar personajes', 'Abrir Copilot', 'Perfil']) {
+      final rect = tester.getRect(find.byTooltip(tooltip));
+      expect(rect.width, greaterThanOrEqualTo(44));
+      expect(rect.height, greaterThanOrEqualTo(44));
+      expect(title.overlaps(rect), isFalse);
+    }
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
   });
 
   testWidgets('header search focuses and retains the query across tabs', (
@@ -2288,6 +2548,8 @@ void main() {
                 characters: const [],
                 contextLabel: 'Rick',
                 subject: fakes.character.copyWith(
+                  origin: 'unknown',
+                  location: 'unknown',
                   episodes: ['https://rickandmortyapi.com/api/episode/7'],
                 ),
                 onOpen: (_) {},
@@ -2308,6 +2570,10 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.textContaining('Rick: Con vida · Humano'), findsOneWidget);
+      expect(
+        find.textContaining('Origen: Desconocido. Ubicación: Desconocido.'),
+        findsOneWidget,
+      );
       await tester.scrollUntilVisible(
         find.text('¿En qué episodios aparece?'),
         -200,
@@ -2557,14 +2823,19 @@ void main() {
           find.textContaining(
             readiness
                 ? '2 expedientes disponibles'
-                : 'Rick: Alive, Human · Morty',
+                : 'Rick: Con vida, Humano · Morty: Con vida, Humano',
           ),
           findsOneWidget,
         );
         await tester.pumpWidget(screen([first]));
         await tester.pumpAndSettle();
         expect(find.textContaining('2 expedientes disponibles'), findsNothing);
-        expect(find.textContaining('Rick: Alive, Human · Morty'), findsNothing);
+        expect(
+          find.textContaining(
+            'Rick: Con vida, Humano · Morty: Con vida, Humano',
+          ),
+          findsNothing,
+        );
         if (readiness) {
           expect(
             find.textContaining('1 expediente disponible'),
@@ -2577,7 +2848,7 @@ void main() {
           find.textContaining(
             readiness
                 ? '2 expedientes disponibles'
-                : 'Rick: Alive, Human · Morty',
+                : 'Rick: Con vida, Humano · Morty: Con vida, Humano',
           ),
           findsOneWidget,
         );

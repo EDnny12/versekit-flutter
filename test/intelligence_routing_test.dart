@@ -828,7 +828,7 @@ void main() {
       controller.compareChoices([otherRick.copyWith(status: 'Dead'), morty]);
       expect(
         container.read(copilotControllerProvider(1)).summary,
-        contains('Dead'),
+        contains('Fallecido'),
       );
     },
   );
