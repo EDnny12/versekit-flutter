@@ -957,11 +957,15 @@ void main() {
   });
 
   for (final textScale in [1.0, 2.0]) {
-    for (final outerSlot in [5, 7]) {
+    for (final geometry
+        in textScale == 1.0
+            ? [(390.0, 5), (390.0, 7), (600.0, 6), (600.0, 7)]
+            : [(390.0, 5), (390.0, 7), (278.0, 1), (278.0, 2)]) {
+      final (width, outerSlot) = geometry;
       testWidgets(
-        'atlas frames remaining outer slot $outerSlot at $textScale',
+        'atlas frames remaining slot $outerSlot at $width and $textScale',
         (tester) async {
-          tester.view.physicalSize = const Size(390, 844);
+          tester.view.physicalSize = Size(width, 844);
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
@@ -969,7 +973,14 @@ void main() {
             6,
             (i) => fakes.character.copyWith(id: i + 1, name: 'Node $i'),
           );
-          final slots = {for (var i = 0; i < 5; i++) i + 1: i, 6: outerSlot};
+          final otherSlots = List.generate(
+            10,
+            (i) => i,
+          ).where((i) => i != outerSlot).take(5).toList();
+          final slots = {
+            for (var i = 0; i < 5; i++) i + 1: otherSlots[i],
+            6: outerSlot,
+          };
           final opened = <int>[];
           Widget page(List<Character> items) => ProviderScope(
             overrides: [
@@ -997,6 +1008,20 @@ void main() {
           Positioned position() => tester.widget<Positioned>(
             find.ancestor(of: node, matching: find.byType(Positioned)).first,
           );
+          void visiblePortrait() {
+            final portrait = find.descendant(
+              of: node,
+              matching: find.byType(CharacterPortrait),
+            );
+            final rect = tester.getRect(portrait);
+            final viewport = tester.getRect(find.byType(InteractiveViewer));
+            expect(rect.left, greaterThanOrEqualTo(viewport.left));
+            expect(rect.top, greaterThanOrEqualTo(viewport.top));
+            expect(rect.right, lessThanOrEqualTo(viewport.right));
+            expect(rect.bottom, lessThanOrEqualTo(viewport.bottom));
+            expect(portrait.hitTestable(), findsOneWidget);
+          }
+
           await tester.pumpWidget(page(characters));
           await tester.pumpAndSettle();
           final left = position().left;
@@ -1006,17 +1031,20 @@ void main() {
           expect(position().left, left);
           expect(position().top, top);
           expect(node.hitTestable(), findsOneWidget);
+          visiblePortrait();
           await tester.tap(node);
           expect(opened, [6]);
           await tester.tap(find.byTooltip('Centrar atlas'));
           await tester.pumpAndSettle();
           expect(node.hitTestable(), findsOneWidget);
+          visiblePortrait();
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pumpWidget(page([characters.last]));
           await tester.pumpAndSettle();
           expect(position().left, left);
           expect(position().top, top);
           expect(node.hitTestable(), findsOneWidget);
+          visiblePortrait();
           await tester.tap(node);
           expect(opened, [6, 6]);
         },

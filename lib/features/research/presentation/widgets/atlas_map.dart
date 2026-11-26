@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import '../../domain/entities/character.dart';
 import 'character_portrait.dart';
 
+const _portraitSize = 64.0;
+const _portraitCenterOffset = Offset(0, 4);
+
 /// A static collection map. Each spoke denotes membership, not a relationship.
 class AtlasMap extends StatefulWidget {
   const AtlasMap({
@@ -70,16 +73,23 @@ class _AtlasMapState extends State<AtlasMap> {
     if (view == null || positions.isEmpty) return;
     final visible = Offset.zero & view;
     final projected = positions.map(
-      (p) => MatrixUtils.transformPoint(transform.value, p),
+      (p) => MatrixUtils.transformPoint(
+        transform.value,
+        p + _portraitCenterOffset,
+      ),
     );
     final scale = math.sqrt(
       math.pow(transform.value.storage[0], 2) +
           math.pow(transform.value.storage[1], 2),
     );
-    if (projected.any(
-      (point) =>
-          Rect.fromCircle(center: point, radius: 36 * scale).overlaps(visible),
-    )) {
+    final radius = _portraitSize * scale / 2;
+    if (projected.any((point) {
+      final portrait = Rect.fromCircle(center: point, radius: radius);
+      return portrait.left >= visible.left &&
+          portrait.top >= visible.top &&
+          portrait.right <= visible.right &&
+          portrait.bottom <= visible.bottom;
+    })) {
       return;
     }
     final point = projected.first;
@@ -285,8 +295,8 @@ class _Node extends StatelessWidget {
               child: ClipOval(
                 child: CharacterPortrait(
                   characterId: character.id,
-                  width: 64,
-                  height: 64,
+                  width: _portraitSize,
+                  height: _portraitSize,
                 ),
               ),
             ),

@@ -72,6 +72,7 @@ La estimación es de 12 h para núcleo, A2UI y nube, más 4–9 h para proveedor
 35. La revisión confirmó el regreso con el teclado cerrado. También observó que los controles estándar aún anunciaban Atrás y la posición de las pestañas en inglés. Se configuró el idioma español en los delegados de Material, Cupertino y Widgets. [Localización de Flutter](https://docs.flutter.dev/ui/internationalization)
 36. La verificación de accesibilidad amplió la cobertura a los filtros, los modos de Copilot y el estado guardado de cada resultado. La presentación traduce las clasificaciones conocidas del catálogo y conserva los nombres propios y los datos originales guardados. [Esquema del catálogo](https://rickandmortyapi.com/documentation#character)
 37. La revisión comprobó que, al quitar todas las fichas interiores, la única ficha restante podía quedar fuera del encuadre inicial. El atlas ajustará la vista cuando se quede sin fichas visibles para conservar las posiciones guardadas y mantener el acceso directo a la ficha exterior.
+38. Se verificó la última ficha exterior en Android. La prueba de anchos adicionales comprueba el retrato y su área táctil, porque una mínima intersección con el borde del mapa podía contar como visible. Se incluyeron vistas estrechas con texto al 200 % y anchos de 600 dp.
 
 ### Adaptación por plataforma y paginación
 
