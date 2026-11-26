@@ -9,6 +9,60 @@ part of 'intelligence_settings_provider.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 
+@ProviderFor(IntelligenceChoiceCoordinator)
+final intelligenceChoiceCoordinatorProvider =
+    IntelligenceChoiceCoordinatorProvider._();
+
+final class IntelligenceChoiceCoordinatorProvider
+    extends $NotifierProvider<IntelligenceChoiceCoordinator, int> {
+  IntelligenceChoiceCoordinatorProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'intelligenceChoiceCoordinatorProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$intelligenceChoiceCoordinatorHash();
+
+  @$internal
+  @override
+  IntelligenceChoiceCoordinator create() => IntelligenceChoiceCoordinator();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(int value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<int>(value),
+    );
+  }
+}
+
+String _$intelligenceChoiceCoordinatorHash() =>
+    r'e353e8a8d2b26d2dd601a6f85f5b810b35f00a79';
+
+abstract class _$IntelligenceChoiceCoordinator extends $Notifier<int> {
+  int build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<int, int>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<int, int>,
+              int,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 @ProviderFor(IntelligenceSettings)
 final intelligenceSettingsProvider = IntelligenceSettingsFamily._();
 
@@ -52,7 +106,7 @@ final class IntelligenceSettingsProvider
 }
 
 String _$intelligenceSettingsHash() =>
-    r'67b91711b1a47d3cb32f734459e1ee73d43af4b0';
+    r'43ee50b38e20658abd99bfab308fc433607c01fe';
 
 final class IntelligenceSettingsFamily extends $Family
     with

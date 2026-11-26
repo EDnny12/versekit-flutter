@@ -1125,7 +1125,7 @@ void main() {
       expect(state.loading, isFalse);
       expect(state.matches, [rick]);
       expect(state.publicResults, isFalse);
-      expect(state.message, contains('revísala e intenta de nuevo'));
+      expect(state.message, contains('vuelve a intentarlo'));
       expect(state.message, isNot(contains('private detail')));
       await controller.submit(
         'En el catálogo público compara Rick Sanchez y Morty Smith',
@@ -1231,7 +1231,7 @@ void main() {
   );
 
   for (final failure in ['connectivity', 'catalog']) {
-    test('$failure exception preserves automatic native fallback', () async {
+    test('$failure legacy automatic stays on basic responses', () async {
       final preferences = PreferenceLocal()
         ..value = const IntelligencePreferences(
           mode: IntelligenceMode.automatic,
@@ -1265,11 +1265,11 @@ void main() {
         [rick],
       );
       final state = container.read(copilotControllerProvider(1));
-      expect(local.interpretations, 1);
+      expect(local.interpretations, 0);
       expect(cloud.publicCalls, 0);
       expect(state.loading, isFalse);
       expect(state.matches, [rick]);
-      expect(state.message, contains('Modelo local de prueba'));
+      expect(state.message, contains('reglas'));
     });
   }
 
@@ -1517,7 +1517,7 @@ void main() {
       'Morty Smith',
     );
   });
-  test('automatic unavailable cloud tries local before rules without outbound calls', () async {
+  test('legacy automatic uses rules without outbound calls', () async {
     final prefs = PreferenceLocal()
       ..value = const IntelligencePreferences(
         mode: IntelligenceMode.automatic,
@@ -1544,7 +1544,7 @@ void main() {
       'En el catálogo público compara Rick Sanchez y Morty Smith',
       [rick, morty],
     );
-    expect(local.interpretations, 1);
+    expect(local.interpretations, 0);
     expect(cloud.publicCalls, 0);
     expect(catalog.calls, isEmpty);
     expect(
@@ -1701,10 +1701,7 @@ void main() {
         (ComparableLocal('Rick Sanchez', 'Summer Smith'), false),
       ]) {
         final prefs = PreferenceLocal()
-          ..value = const IntelligencePreferences(
-            mode: IntelligenceMode.automatic,
-            cloudConsent: true,
-          );
+          ..value = const IntelligencePreferences(mode: IntelligenceMode.local);
         final container = ProviderContainer(
           overrides: [
             localRepositoryProvider.overrideWith((ref) async => prefs),

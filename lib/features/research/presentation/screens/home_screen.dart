@@ -97,9 +97,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         return a.character.id.compareTo(b.character.id);
       });
     final connection = ref.watch(publicConnectionProvider);
-    final phone = state?.profile?.phone ?? '';
     final entries = saved.take(10).toList();
-    final portraits = saved.where((d) => d.hasPortrait).length;
     final lastSaved = saved
         .where((item) => item.character.id == state?.profile?.lastId)
         .firstOrNull;
@@ -119,19 +117,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             style: Theme.of(context).textTheme.headlineMedium
                 ?.copyWith(fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '${saved.length} ${saved.length == 1 ? 'expediente' : 'expedientes'} · ${phone.length >= 4 ? maskPhone(phone) : 'Espacio local'}',
-          ),
-          if (saved.isNotEmpty)
-            Text(
-              '${saved.length} con texto sin conexión · $portraits con retrato guardado',
+          if (connection == ConnectivityState.offline)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Sin conexión. El catálogo necesita conexión; tu archivo guardado sigue disponible.',
+              ),
             ),
-          Text(switch (connection) {
-            ConnectivityState.offline => 'Sin conexión',
-            ConnectivityState.confirmed => 'Conexión confirmada',
-            ConnectivityState.unknown => 'Conexión sin confirmar',
-          }, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 18),
           if (saved.isEmpty) ...[
             AtlasMap(characters: const [], onOpen: widget.onOpen),

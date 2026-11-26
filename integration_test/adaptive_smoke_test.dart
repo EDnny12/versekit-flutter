@@ -84,6 +84,19 @@ void main() {
     await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('explore-scroll')), findsOneWidget);
+    await tester.tap(find.byTooltip('Perfil'));
+    await tester.pumpAndSettle();
+    expect(find.byType(IosHeader), findsWidgets);
+    expect(find.text('Cambiar de investigador'), findsOneWidget);
+    await tester.tap(find.byTooltip('Atrás'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Abrir Astrolabio'));
+    await tester.pumpAndSettle();
+    expect(find.byType(IosHeader), findsWidgets);
+    expect(find.text('Consulta de investigación'), findsOneWidget);
+    await tester.tap(find.byTooltip('Atrás'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('explore-scroll')), findsOneWidget);
   });
   testWidgets('compact iOS header exposes title and large-text actions', (
     tester,
@@ -108,7 +121,7 @@ void main() {
                   children: [
                     for (final label in [
                       'Buscar personajes',
-                      'Abrir Copilot',
+                      'Abrir Astrolabio',
                       'Perfil',
                     ])
                       IconButton(
@@ -130,7 +143,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final title = tester.getRect(find.text('VerseKit'));
-    for (final label in ['Buscar personajes', 'Abrir Copilot', 'Perfil']) {
+    for (final label in ['Buscar personajes', 'Abrir Astrolabio', 'Perfil']) {
       final rect = tester.getRect(find.byTooltip(label));
       expect(rect.width, greaterThanOrEqualTo(44));
       expect(rect.height, greaterThanOrEqualTo(44));

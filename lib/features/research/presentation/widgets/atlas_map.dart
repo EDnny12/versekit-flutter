@@ -321,7 +321,7 @@ class _Node extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Text(
-              portraitReady ? 'Retrato listo' : 'Sin copia',
+              portraitReady ? 'Retrato listo' : 'Retrato pendiente',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall,

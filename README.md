@@ -23,7 +23,7 @@ El APK se distribuye aparte del código Git. Al recompilar, Flutter escribe `bui
 1. En **Explorar**, busca `Rick`, aplica un filtro si lo necesitas y abre una ficha. El regreso conserva tu lugar.
 2. Guarda el expediente y vuelve a **Atlas**. Toca su retrato para abrir la ficha o usa los controles para acercar, alejar y centrar el mapa. Las líneas señalan los personajes que pertenecen a tu colección.
 3. En **Archivo**, busca, ordena o filtra todos los guardados. Puedes consultar y quitar expedientes en modo avión después de cerrar y reabrir VerseKit.
-4. Abre **Copilot** desde una ficha para consultar los episodios del personaje. Desde **Explorar**, Copilot puede mostrar los resultados ya cargados de tu búsqueda. Puedes quitar el contexto y seguir con una consulta general. Abre **Perfil** para cambiar de investigador o ajustar cómo responde Copilot.
+4. Abre **Astrolabio** desde una ficha para consultar los episodios del personaje. Desde **Explorar**, Astrolabio puede mostrar los resultados ya cargados de tu búsqueda. Puedes quitar el contexto y seguir con una consulta general. Abre **Perfil** para cambiar de investigador o ajustar cómo responde Astrolabio.
 
 El catálogo público usa HTTPS. Atlas y Archivo comparten la colección SQLite por investigador. El atlas recuerda por nombre la última ficha abierta, aunque todavía no se haya guardado. `cached_network_image_ce` guarda en caché los retratos del catálogo. Atlas y Archivo indican qué expedientes tienen una copia del retrato guardada en el dispositivo. Si un retrato queda pendiente, la ficha conserva sus datos y permite volver a intentar la descarga.
 
@@ -60,11 +60,13 @@ features/research/data/            SQLite, HTTP, DTOs y repositorios
 
 Los controladores ejecutan casos de uso y los repositorios traducen respuestas y errores a contratos del dominio. Las operaciones de escritura conservan el ámbito de la sesión que las inició. La clave compuesta de perfil y personaje evita expedientes duplicados y mantiene independientes las eliminaciones. SQLite conserva la sesión activa, el contexto y la copia de cada ficha. La API HTTPS aporta datos del catálogo público.
 
-Verse Copilot usa A2UI 1.0 para presentar resultados del catálogo y del archivo, comparaciones y preparación de expedición. El renderer crea superficies con datos validados. Las acciones abren las mismas fichas de investigación que el explorador, con guardado y retirada por gesto explícito.
+Astrolabio usa A2UI 1.0 para presentar resultados del catálogo y del archivo, comparaciones y preparación de expedición. El renderer crea superficies con datos validados. Las acciones abren las mismas fichas de investigación que el explorador, con guardado y retirada por gesto explícito.
 
 ## Verse Intelligence
 
-Los ajustes se guardan por investigador. En **Perfil**, abre **Cómo responde Copilot** y elige **Automático**, **En la nube** o **Sin IA**. **En este dispositivo** aparece cuando el equipo admite el proveedor local. El resultado muestra el motor y la fuente efectivos. El permiso para enviar consultas públicas compatibles a Gemini se administra por separado. El catálogo público sigue disponible cuando hay conexión.
+Los ajustes se guardan por investigador. En **Perfil** o **Astrolabio**, abre **Cómo responde Astrolabio**. Elige **Respuestas básicas**, **En la nube** o **En el dispositivo** si el equipo es compatible. Elegir la nube autoriza el envío a Gemini de consultas públicas aptas y los datos públicos necesarios. Elegir otra opción retira ese permiso. Los expedientes personales se procesan en el equipo. Cada resultado indica la fuente y el motor que respondió. El catálogo público sigue disponible cuando hay conexión.
+
+Los perfiles nuevos empiezan con respuestas básicas. La opción anterior **Automático** pasa a respuestas básicas. Se conserva la elección explícita de nube cuando el perfil ya la había autorizado.
 
 | Motor | Requisitos y operación |
 | --- | --- |
@@ -93,6 +95,7 @@ Para comprobar la interpretación en nube, usa una solicitud pública como **«E
 
 - [Plan de trabajo y bitácora](PLAN_DE_TRABAJO.md)
 - [Diseño y criterios del atlas](docs/specs/hybrid-multiverse-atlas.md)
+- [Pulido de Atlas, Perfil y Astrolabio](docs/specs/atlas-profile-astrolabio-polish.md)
 - [Decisiones de producto e integración](docs/INVESTIGACION_Y_DECISIONES.md)
 - [Matriz de verificación](docs/VERIFICACION.md)
 - [Flujo de ingeniería](docs/engineering/workflow.md)

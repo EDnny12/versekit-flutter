@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/ios_header.dart';
 import '../providers/research_providers.dart';
-import '../widgets/research_content.dart';
 import '../widgets/intelligence_settings.dart';
 import '../../domain/entities/character.dart';
 
@@ -17,29 +17,49 @@ class ProfileScreen extends ConsumerWidget {
       ),
     );
     final profile = model.$1, savedCount = model.$2;
-    return researchFrame(context, 'Investigador', 'Tu espacio', [
-      Card(
-        child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-          title: Text(profile == null ? '' : maskPhone(profile.phone)),
-          subtitle: Text(
-            '$savedCount ${savedCount == 1 ? 'expediente local' : 'expedientes locales'}',
+    return ListView(
+      padding: iosScrollPadding(
+        context,
+        const EdgeInsets.fromLTRB(20, 24, 20, 32),
+        bottomBar: false,
+      ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const CircleAvatar(
+                radius: 28,
+                child: Icon(Icons.person_outline, size: 30),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                profile == null ? '' : maskPhone(profile.phone),
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$savedCount ${savedCount == 1 ? 'expediente guardado' : 'expedientes guardados'} en este dispositivo',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
           ),
         ),
-      ),
-      const SizedBox(height: 16),
-      const Text(
-        'La identificación es una demostración local, no una autenticación segura. Cualquier persona que conozca el número puede abrir este espacio en el dispositivo.',
-      ),
-      const SizedBox(height: 20),
-      if (profile != null)
-        Card(child: IntelligenceSettings(profileId: profile.id)),
-      const SizedBox(height: 12),
-      OutlinedButton.icon(
-        onPressed: onSignOut,
-        icon: const Icon(Icons.logout),
-        label: const Text('Cambiar de investigador'),
-      ),
-    ], underIosChrome: false);
+        if (profile != null)
+          Card(child: IntelligenceSettings(profileId: profile.id)),
+        const SizedBox(height: 28),
+        OutlinedButton.icon(
+          onPressed: onSignOut,
+          icon: const Icon(Icons.logout),
+          label: const Text('Cambiar de investigador'),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Acceso de demostración: quien conozca el número y el código de demostración puede abrir este espacio en el dispositivo.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
   }
 }

@@ -768,7 +768,8 @@ class CopilotController extends _$CopilotController {
           intelligenceSettingsProvider(profileId).future,
         );
       } catch (_) {
-        fallbackReason = 'No se pudo cargar la configuración de inteligencia; revísala e intenta de nuevo';
+        fallbackReason =
+            'No se pudo cargar cómo responde Astrolabio; vuelve a intentarlo';
         await fallback();
         return;
       }
@@ -777,12 +778,12 @@ class CopilotController extends _$CopilotController {
       if (!loadedPreferences.cloudConsent ||
           (loadedPreferences.mode != IntelligenceMode.cloud &&
               loadedPreferences.mode != IntelligenceMode.automatic)) {
-        fallbackReason = 'Activa el modo y el permiso de nube para usar Gemini';
+        fallbackReason = 'Elige En la nube para usar Gemini';
         await fallback();
         return;
       }
       if (!capturedRef.read(cloudConfiguredProvider)) {
-        fallbackReason = 'Gemini no está configurado';
+        fallbackReason = 'Gemini no está disponible en esta aplicación';
         await fallback();
         return;
       }
@@ -839,11 +840,10 @@ class CopilotController extends _$CopilotController {
       if (!allowed()) return;
       if (result.result == null) {
         fallbackReason = switch (result.failure) {
-          CloudFailure.permission =>
-            'Gemini rechazó el acceso; revisa la configuración',
+          CloudFailure.permission => 'Gemini no pudo responder en este momento',
           CloudFailure.quota => 'Gemini alcanzó su límite; intenta más tarde',
           CloudFailure.timeout => 'Gemini tardó demasiado; intenta de nuevo',
-          _ => 'Gemini no está disponible; revisa la configuración e intenta de nuevo',
+          _ => 'Gemini no está disponible; inténtalo más tarde',
         };
         await fallback();
         return;

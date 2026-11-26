@@ -5,11 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:genkit/genkit.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:material_ui/material_ui.dart';
+// The pinned A2UI basic catalog uses Flutter's legacy Material theme.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy;
+import 'package:versekit/core/theme/app_theme.dart';
+import 'package:versekit/features/research/presentation/widgets/local_result_surface.dart';
 import 'package:versekit/core/errors/failure.dart';
 import 'package:versekit/features/research/domain/entities/research_models.dart';
 import 'package:versekit/features/research/domain/entities/intelligence_preferences.dart';
 import 'package:versekit/features/research/domain/entities/public_model_query.dart';
 import 'package:versekit/features/research/domain/use_cases/route_composition.dart';
+import 'package:versekit/features/research/domain/use_cases/intelligence_preferences_use_cases.dart';
 import 'package:versekit/features/research/domain/repositories/public_model_repository.dart';
 import 'package:versekit/features/research/presentation/providers/composition_providers.dart';
 import 'package:versekit/features/research/presentation/providers/copilot_provider.dart';
@@ -48,7 +54,198 @@ class StatusLocal extends intelligence.FakeLocal {
   Future<String> status() async => result;
 }
 
+class FailingPreferenceLocal extends intelligence.PreferenceLocal {
+  bool fail = true;
+  @override
+  Future<Either<Failure, void>> setPreferences(
+    int profileId,
+    IntelligencePreferences preferences,
+  ) async => fail
+      ? const Left(Failure(FailureCode.storage))
+      : super.setPreferences(profileId, preferences);
+}
+
+class DelayedPreferenceLocal extends intelligence.PreferenceLocal {
+  final firstWrite = Completer<void>();
+  int writes = 0;
+  @override
+  Future<Either<Failure, void>> setPreferences(
+    int profileId,
+    IntelligencePreferences preferences,
+  ) async {
+    writes++;
+    if (writes == 1) await firstWrite.future;
+    return super.setPreferences(profileId, preferences);
+  }
+}
+
 void main() {
+  test('legacy modes normalize without widening cloud consent', () {
+    for (final mode in IntelligenceMode.values) {
+      for (final consent in [false, true]) {
+        final normalized = normalizeIntelligencePreferences(
+          IntelligencePreferences(mode: mode, cloudConsent: consent),
+        );
+        expect(
+          normalized.cloudConsent,
+          mode == IntelligenceMode.cloud && consent,
+        );
+        expect(
+          normalized.mode,
+          mode == IntelligenceMode.cloud && consent
+              ? IntelligenceMode.cloud
+              : mode == IntelligenceMode.local
+              ? IntelligenceMode.local
+              : IntelligenceMode.rules,
+        );
+      }
+    }
+  });
+
+  test('failed revocation remains blocked across invalidation and retry saves choice', () async {
+    final repository = FailingPreferenceLocal();
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => repository),
+      ],
+    );
+    addTearDown(container.dispose);
+    final subscription = container.listen(
+      intelligenceSettingsProvider(1),
+      (_, _) {},
+    );
+    addTearDown(subscription.close);
+    await container.read(intelligenceSettingsProvider(1).future);
+    await container
+        .read(intelligenceSettingsProvider(1).notifier)
+        .savePreferences(
+          const IntelligencePreferences(mode: IntelligenceMode.rules),
+        );
+    expect(container.read(intelligenceSettingsProvider(1)).hasError, isTrue);
+    container.invalidate(intelligenceSettingsProvider(1));
+    await expectLater(
+      container.read(intelligenceSettingsProvider(1).future),
+      throwsA(isA<Failure>()),
+    );
+    repository.fail = false;
+    await container.read(intelligenceSettingsProvider(1).notifier).retry();
+    expect(repository.value.mode, IntelligenceMode.rules);
+    expect(repository.value.cloudConsent, isFalse);
+    expect(container.read(intelligenceSettingsProvider(1)).hasValue, isTrue);
+  });
+
+  test(
+    'invalidation cannot let an older cloud write overtake revocation',
+    () async {
+      final repository = DelayedPreferenceLocal()
+        ..value = const IntelligencePreferences(mode: IntelligenceMode.rules);
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => repository),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        intelligenceSettingsProvider(1),
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      await container.read(intelligenceSettingsProvider(1).future);
+      final first = container
+          .read(intelligenceSettingsProvider(1).notifier)
+          .savePreferences(
+            const IntelligencePreferences(
+              mode: IntelligenceMode.cloud,
+              cloudConsent: true,
+            ),
+          );
+      await Future<void>.delayed(Duration.zero);
+      container.invalidate(intelligenceSettingsProvider(1));
+      await expectLater(
+        container.read(intelligenceSettingsProvider(1).future),
+        throwsA(isA<Failure>()),
+      );
+      final second = container
+          .read(intelligenceSettingsProvider(1).notifier)
+          .savePreferences(
+            const IntelligencePreferences(mode: IntelligenceMode.rules),
+          );
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.writes, 1);
+      repository.firstWrite.complete();
+      await Future.wait([first, second]);
+      expect(repository.value.mode, IntelligenceMode.rules);
+      expect(repository.value.cloudConsent, isFalse);
+    },
+  );
+
+  testWidgets('A2UI card uses VerseKit dark colors and opens its result', (
+    tester,
+  ) async {
+    int? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: verseKitTheme,
+        home: Scaffold(
+          body: ListView(
+            children: [
+              LocalResultSurface(
+                characters: const [intelligence.rick],
+                source: 'Expedientes locales',
+                onOpen: (character) => opened = character.id,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(legacy.Card));
+    expect(legacy.Theme.of(context).cardTheme.color, const Color(0xff162431));
+    expect(
+      legacy.Theme.of(context).colorScheme.primary,
+      verseKitTheme.colorScheme.primary,
+    );
+    expect(legacy.Theme.of(context).brightness, Brightness.dark);
+    await tester.tap(find.text('Abrir ficha de Rick Sanchez'));
+    expect(opened, intelligence.rick.id);
+  });
+
+  testWidgets('mode choice saves and revokes consent atomically', (
+    tester,
+  ) async {
+    final repository = intelligence.PreferenceLocal()
+      ..value = const IntelligencePreferences(mode: IntelligenceMode.rules);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => repository),
+          localComposerProvider.overrideWith(
+            (ref) => StatusLocal('unavailable'),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: ui_settings.IntelligenceSettings(profileId: 1)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cómo responde Astrolabio'));
+    await tester.pumpAndSettle();
+    expect(find.text('En el dispositivo'), findsNothing);
+    expect(find.text('Automático'), findsNothing);
+    expect(find.text('En la nube'), findsOneWidget);
+    expect(find.text('Respuestas básicas'), findsWidgets);
+    await tester.tap(find.text('En la nube'));
+    await tester.pumpAndSettle();
+    expect(repository.value.mode, IntelligenceMode.cloud);
+    expect(repository.value.cloudConsent, isTrue);
+    await tester.tap(find.text('Respuestas básicas'));
+    await tester.pumpAndSettle();
+    expect(repository.value.mode, IntelligenceMode.rules);
+    expect(repository.value.cloudConsent, isFalse);
+  });
+
   testWidgets('busy route cannot cancel a different route owner', (
     tester,
   ) async {
@@ -152,13 +349,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text(scenario.compatible ? 'En este dispositivo' : 'Sin IA'),
+        find.text(
+          scenario.compatible ? 'En el dispositivo' : 'Respuestas básicas',
+        ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Cómo responde Copilot'));
+      await tester.tap(find.text('Cómo responde Astrolabio'));
       await tester.pumpAndSettle();
       expect(
-        find.text('En este dispositivo'),
+        find.text('En el dispositivo'),
         scenario.compatible ? findsWidgets : findsNothing,
       );
       if (!scenario.compatible) {
@@ -267,8 +466,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('••••'), findsOneWidget);
-        expect(find.text('Sin conexión'), findsOneWidget);
+        expect(find.textContaining('••••'), findsNothing);
+        expect(
+          find.textContaining('Sin conexión. El catálogo'),
+          findsOneWidget,
+        );
         expect(find.text('Tu atlas está vacío'), findsOneWidget);
       },
     );
@@ -312,7 +514,7 @@ void main() {
           find.text(
             confirmed ? 'Conexión confirmada' : 'Conexión sin confirmar',
           ),
-          findsOneWidget,
+          findsNothing,
         );
       },
     );
@@ -484,9 +686,9 @@ void main() {
     );
     await tester.pumpWidget(page(true));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cómo responde Copilot').first);
+    await tester.tap(find.text('Cómo responde Astrolabio').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('En este dispositivo'));
+    await tester.tap(find.text('En el dispositivo'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Preparar'));
     await tester.tap(find.text('Preparar'));
@@ -501,7 +703,7 @@ void main() {
     await tester.pump();
     await tester.pumpWidget(page(true));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cómo responde Copilot').first);
+    await tester.tap(find.text('Cómo responde Astrolabio').first);
     await tester.pumpAndSettle();
     expect(find.text('Modelo en dispositivo disponible'), findsOneWidget);
     expect(container.read(localModelStatusProvider).value, 'available');
@@ -541,6 +743,9 @@ void main() {
       const [intelligence.rick],
     );
     await tester.pump();
+    await tester.ensureVisible(find.textContaining('Opciones ·'));
+    await tester.tap(find.textContaining('Opciones ·'));
+    await tester.pumpAndSettle();
     final editor = find.widgetWithText(TextFormField, 'Nombre activo');
     expect(editor, findsOneWidget);
     await tester.enterText(editor, '');
@@ -590,8 +795,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     final state = container.read(copilotControllerProvider(1));
-    expect(state.message, contains('rechazó el acceso'));
+    expect(state.message, contains('no pudo responder'));
     expect(state.summary, contains('Morty Smith'));
-    expect(find.textContaining('rechazó el acceso'), findsOneWidget);
+    expect(find.textContaining('no pudo responder'), findsOneWidget);
   });
 }

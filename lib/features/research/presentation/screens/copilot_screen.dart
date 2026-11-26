@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+
+import '../../../../core/widgets/ios_header.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -301,30 +304,139 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
         summary = comparisonSummary(left, right);
       }
     }
+    final displayMessage = contextChanging
+        ? 'Actualizando contexto…'
+        : membershipChanged
+        ? matches.isEmpty
+              ? '${model.localSearchSource} · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
+              : '${model.localSearchSource} · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.'
+        : model.message;
     return Listener(
       onPointerDown: (_) => _interactionVersion++,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+        padding: iosScrollPadding(
+          context,
+          const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          bottomBar: false,
+        ),
         children: [
           Text(
-            'VERSE COPILOT',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.primary,
-              letterSpacing: 2,
-              fontWeight: FontWeight.bold,
-              fontSize: 11,
-            ),
+            '¿Qué quieres investigar?',
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
-          Text(
-            'Investiga con claridad',
-            style: Theme.of(context).textTheme.headlineMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 14),
           const Text(
-            'Escribe un nombre para buscar en tus expedientes, «Busca a Rick» para consultar el catálogo o pregunta qué tienes sin conexión.',
+            'Escribe un nombre para buscar en tu archivo o «Busca a Rick Sanchez» para consultar el catálogo público.',
           ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: input,
+            focusNode: queryFocus,
+            decoration: const InputDecoration(
+              labelText: 'Consulta de investigación',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onSubmitted: (_) => search(),
+          ),
+          const SizedBox(height: 12),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: model.loading || contextChanging ? null : search,
+            icon: const Icon(Icons.search),
+            label: const Text('Enviar consulta'),
+          ),
+          if (model.nameSearchActive || model.activeName.isNotEmpty)
+            ExpansionTile(
+              title: Text('Opciones · ${StatusFilter.label(model.filter)}'),
+              children: [
+                if (model.activeName.isNotEmpty || model.nameSearchActive)
+                  TextFormField(
+                    key: ValueKey('active-name-${model.surfaceRevision}'),
+                    initialValue: model.activeName,
+                    focusNode: nameFocus,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre activo',
+                    ),
+                    onChanged: (value) => ref
+                        .read(
+                          copilotControllerProvider(
+                            widget.profileId,
+                            routeId: widget.routeId,
+                          ).notifier,
+                        )
+                        .setActiveName(value),
+                  ),
+                if (!model.comparisonMode)
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('filter-${model.filter}'),
+                    initialValue: model.filter,
+                    decoration: const InputDecoration(labelText: 'Estado'),
+                    items: const [
+                      DropdownMenuItem(value: '', child: Text('Todos')),
+                      DropdownMenuItem(value: 'alive', child: Text('Con vida')),
+                      DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
+                      DropdownMenuItem(
+                        value: 'unknown',
+                        child: Text('Desconocido'),
+                      ),
+                    ],
+                    onChanged: (v) => ref
+                        .read(
+                          copilotControllerProvider(
+                            widget.profileId,
+                            routeId: widget.routeId,
+                          ).notifier,
+                        )
+                        .setFilter(v ?? ''),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ActionChip(
+                label: const Text('Buscar en mi archivo'),
+                onPressed: () {
+                  ref
+                      .read(
+                        copilotControllerProvider(
+                          widget.profileId,
+                          routeId: widget.routeId,
+                        ).notifier,
+                      )
+                      .submit('archivo', widget.characters);
+                },
+              ),
+              ActionChip(
+                label: const Text('Comparar personajes'),
+                onPressed: () {
+                  if (input.text.trim().isEmpty) {
+                    input.text = 'compara Rick Sanchez y Morty Smith';
+                  }
+                  queryFocus.requestFocus();
+                  input.selection = TextSelection.collapsed(
+                    offset: input.text.length,
+                  );
+                },
+              ),
+              ActionChip(
+                label: const Text('Ver qué tengo sin conexión'),
+                onPressed: () {
+                  ref
+                      .read(
+                        copilotControllerProvider(
+                          widget.profileId,
+                          routeId: widget.routeId,
+                        ).notifier,
+                      )
+                      .submit('preparación', widget.characters);
+                },
+              ),
+            ],
+          ),
+          IntelligenceSettings(profileId: widget.profileId),
           if (!contextRemoved && widget.contextLabel != null)
             Align(
               alignment: Alignment.centerLeft,
@@ -445,77 +557,6 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
               ),
             ),
           ],
-          if (!contextRemoved &&
-              (widget.contextLabel == 'Atlas' ||
-                  widget.contextLabel == 'Archivo'))
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ActionChip(
-                avatar: const Icon(Icons.offline_pin_outlined),
-                label: const Text('Ver qué tengo sin conexión'),
-                onPressed: () => ref
-                    .read(
-                      copilotControllerProvider(
-                        widget.profileId,
-                        routeId: widget.routeId,
-                      ).notifier,
-                    )
-                    .submit('preparación', widget.characters),
-              ),
-            ),
-          IntelligenceSettings(profileId: widget.profileId),
-          const SizedBox(height: 20),
-          TextField(
-            controller: input,
-            focusNode: queryFocus,
-            decoration: const InputDecoration(
-              labelText: 'Consulta de investigación',
-              prefixIcon: Icon(Icons.search),
-            ),
-            onSubmitted: (_) => search(),
-          ),
-          const SizedBox(height: 12),
-          if (model.activeName.isNotEmpty || model.nameSearchActive)
-            TextFormField(
-              key: ValueKey('active-name-${model.surfaceRevision}'),
-              initialValue: model.activeName,
-              focusNode: nameFocus,
-              decoration: const InputDecoration(labelText: 'Nombre activo'),
-              onChanged: (value) => ref
-                  .read(
-                    copilotControllerProvider(
-                      widget.profileId,
-                      routeId: widget.routeId,
-                    ).notifier,
-                  )
-                  .setActiveName(value),
-            ),
-          if (!model.comparisonMode)
-            DropdownButtonFormField<String>(
-              key: ValueKey('filter-${model.filter}'),
-              initialValue: model.filter,
-              decoration: const InputDecoration(labelText: 'Estado'),
-              items: const [
-                DropdownMenuItem(value: '', child: Text('Todos')),
-                DropdownMenuItem(value: 'alive', child: Text('Con vida')),
-                DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
-                DropdownMenuItem(value: 'unknown', child: Text('Desconocido')),
-              ],
-              onChanged: (v) => ref
-                  .read(
-                    copilotControllerProvider(
-                      widget.profileId,
-                      routeId: widget.routeId,
-                    ).notifier,
-                  )
-                  .setFilter(v ?? ''),
-            ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: model.loading || contextChanging ? null : search,
-            icon: const Icon(Icons.search),
-            label: const Text('Preguntar a Copilot'),
-          ),
           if (model.loading)
             TextButton(
               onPressed: () => ref
@@ -529,15 +570,12 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
               child: const Text('Cancelar consulta'),
             ),
           const SizedBox(height: 20),
-          Text(
-            contextChanging
-                ? 'Actualizando contexto…'
-                : membershipChanged
-                ? matches.isEmpty
-                      ? '${model.localSearchSource} · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
-                      : '${model.localSearchSource} · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.'
-                : model.message,
-          ),
+          if (model.message !=
+                  'Escribe un nombre para buscar en tus expedientes.' &&
+              (contextChanging ||
+                  matches == null ||
+                  (matches.isEmpty && summary == null)))
+            Text(displayMessage),
           if (!contextChanging &&
               model.comparisonFirst != null &&
               model.comparisonSecond != null) ...[
@@ -609,8 +647,9 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
               (matches.isNotEmpty || summary != null))
             LocalResultSurface(
               summary: summary,
+              source: displayMessage,
               key: ValueKey(
-                '${model.surfaceRevision}-$summary-${matches.map((c) => '${c.id}:${c.name}:${c.status}:${c.species}').join(',')}',
+                '${model.surfaceRevision}-$displayMessage-$summary-${matches.map((c) => '${c.id}:${c.name}:${c.status}:${c.species}').join(',')}',
               ),
               characters: matches,
               onOpen: (character) {

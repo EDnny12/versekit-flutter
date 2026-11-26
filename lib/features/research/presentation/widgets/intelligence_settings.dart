@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/intelligence_preferences.dart';
 import '../providers/intelligence_settings_provider.dart';
 import '../providers/local_model_status_provider.dart';
-import '../providers/composition_providers.dart';
 
 class IntelligenceSettings extends ConsumerWidget {
   const IntelligenceSettings({super.key, required this.profileId});
@@ -13,8 +12,6 @@ class IntelligenceSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(intelligenceSettingsProvider(profileId));
-    final connection = ref.watch(publicConnectionProvider);
-    final configured = ref.watch(cloudConfiguredProvider);
     final status = ref.watch(localModelStatusProvider).value;
     final incompatible = _incompatible(status);
     return settings.when(
@@ -22,13 +19,14 @@ class IntelligenceSettings extends ConsumerWidget {
       error: (_, _) => ListTile(
         title: const Text('No se pudieron cargar las preferencias.'),
         trailing: TextButton(
-          onPressed: () =>
-              ref.invalidate(intelligenceSettingsProvider(profileId)),
+          onPressed: () => ref
+              .read(intelligenceSettingsProvider(profileId).notifier)
+              .retry(),
           child: const Text('Reintentar'),
         ),
       ),
       data: (value) => ListTile(
-        title: const Text('Cómo responde Copilot'),
+        title: const Text('Cómo responde Astrolabio'),
         subtitle: Text(
           value.mode == IntelligenceMode.local && status == null
               ? 'Comprobando opciones…'
@@ -50,7 +48,15 @@ class IntelligenceSettings extends ConsumerWidget {
                   .value;
               final status = ref.watch(localModelStatusProvider).value;
               final incompatible = _incompatible(status);
-              final showLocal = status != null && !incompatible;
+              final showLocal = const {
+                'checking',
+                'available',
+                'downloadable',
+                'downloading',
+                'failed',
+                'disabled',
+                'not-ready',
+              }.contains(status);
               if (current == null) {
                 return SafeArea(
                   child: ListTile(
@@ -58,9 +64,11 @@ class IntelligenceSettings extends ConsumerWidget {
                       'No se pudieron cargar las preferencias.',
                     ),
                     trailing: TextButton(
-                      onPressed: () => ref.invalidate(
-                        intelligenceSettingsProvider(profileId),
-                      ),
+                      onPressed: () => ref
+                          .read(
+                            intelligenceSettingsProvider(profileId).notifier,
+                          )
+                          .retry(),
                       child: const Text('Reintentar'),
                     ),
                   ),
@@ -75,10 +83,14 @@ class IntelligenceSettings extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Cómo responde Copilot',
+                          'Cómo responde Astrolabio',
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        for (final mode in IntelligenceMode.values)
+                        for (final mode in [
+                          IntelligenceMode.local,
+                          IntelligenceMode.cloud,
+                          IntelligenceMode.rules,
+                        ])
                           if (mode != IntelligenceMode.local || showLocal)
                             MergeSemantics(
                               child: Semantics(
@@ -103,33 +115,15 @@ class IntelligenceSettings extends ConsumerWidget {
                                             .notifier,
                                       )
                                       .savePreferences(
-                                        current.copyWith(mode: mode),
+                                        IntelligencePreferences(
+                                          mode: mode,
+                                          cloudConsent:
+                                              mode == IntelligenceMode.cloud,
+                                        ),
                                       ),
                                 ),
                               ),
                             ),
-                        if (current.mode == IntelligenceMode.automatic ||
-                            current.mode == IntelligenceMode.cloud ||
-                            current.cloudConsent)
-                          SwitchListTile(
-                            title: const Text('Permitir respuestas en la nube'),
-                            subtitle: Text(
-                              !configured
-                                  ? 'La nube no está configurada en esta aplicación.'
-                                  : connection == ConnectivityState.offline
-                                  ? 'Sin conexión. Las consultas públicas compatibles se envían a Gemini cuando está disponible. Puedes retirar el permiso.'
-                                  : 'Las consultas públicas compatibles se envían a Gemini. Puedes retirar el permiso en cualquier momento.',
-                            ),
-                            value: current.cloudConsent,
-                            onChanged: (allowed) => ref
-                                .read(
-                                  intelligenceSettingsProvider(profileId)
-                                      .notifier,
-                                )
-                                .savePreferences(
-                                  current.copyWith(cloudConsent: allowed),
-                                ),
-                          ),
                         if (showLocal &&
                             (current.mode == IntelligenceMode.local ||
                                 current.mode == IntelligenceMode.automatic))
@@ -151,9 +145,9 @@ class IntelligenceSettings extends ConsumerWidget {
 
   static String _modeLabel(IntelligenceMode mode) => switch (mode) {
     IntelligenceMode.automatic => 'Automático',
-    IntelligenceMode.local => 'En este dispositivo',
+    IntelligenceMode.local => 'En el dispositivo',
     IntelligenceMode.cloud => 'En la nube',
-    IntelligenceMode.rules => 'Sin IA',
+    IntelligenceMode.rules => 'Respuestas básicas',
   };
 }
 

@@ -278,23 +278,25 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
         : null;
     final routeId = ++_nextCopilotRouteId;
     final epoch = controller.effectEpoch;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => Scaffold(
-          appBar: AppBar(title: const Text('Copilot')),
-          body: _CopilotTab(
-            profileId: activeProfileId,
-            epoch: epoch,
-            routeId: routeId,
-            onOpen: _open,
-            contextLabel: label,
-            subject: subject,
-            subjectSource: subjectSource,
-            savedSubject: savedSubject,
-            explorer: explorer,
-          ),
-        ),
+    Widget builder(BuildContext context) => _panelShell(
+      context,
+      'Astrolabio',
+      _CopilotTab(
+        profileId: activeProfileId,
+        epoch: epoch,
+        routeId: routeId,
+        onOpen: _open,
+        contextLabel: label,
+        subject: subject,
+        subjectSource: subjectSource,
+        savedSubject: savedSubject,
+        explorer: explorer,
       ),
+    );
+    Navigator.of(context).push(
+      Theme.of(context).platform == TargetPlatform.iOS
+          ? cupertino.CupertinoPageRoute<void>(builder: builder)
+          : MaterialPageRoute<void>(builder: builder),
     );
   }
 
@@ -413,13 +415,12 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       ),
     ];
     void openPanel(Widget panel, String title) {
+      Widget builder(BuildContext context) =>
+          _panelShell(context, title, panel);
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (context) => Scaffold(
-            appBar: AppBar(title: Text(title)),
-            body: panel,
-          ),
-        ),
+        Theme.of(context).platform == TargetPlatform.iOS
+            ? cupertino.CupertinoPageRoute<void>(builder: builder)
+            : MaterialPageRoute<void>(builder: builder),
       );
     }
 
@@ -434,7 +435,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
         ),
         IconButton(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          tooltip: 'Abrir Copilot',
+          tooltip: 'Abrir Astrolabio',
           onPressed: _openCopilot,
           icon: const Icon(Icons.auto_awesome_outlined),
         ),
@@ -697,4 +698,30 @@ class _CopilotTab extends ConsumerWidget {
       },
     );
   }
+}
+
+Widget _panelShell(BuildContext context, String title, Widget body) {
+  if (Theme.of(context).platform != TargetPlatform.iOS) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: body,
+    );
+  }
+  return GlassScaffold(
+    extendBody: true,
+    edgeFade: false,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    appBar: IosHeader(
+      title: title,
+      leading: IconButton(
+        tooltip: 'Atrás',
+        icon: const Icon(Icons.arrow_back_ios),
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+    ),
+    body: Material(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: body,
+    ),
+  );
 }

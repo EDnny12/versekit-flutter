@@ -271,7 +271,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           TextButton.icon(
             onPressed: widget.onCopilot,
             icon: const Icon(Icons.auto_awesome_outlined),
-            label: const Text('Investigar con Copilot'),
+            label: const Text('Investigar con Astrolabio'),
           ),
         const SizedBox(height: 12),
         OutlinedButton.icon(

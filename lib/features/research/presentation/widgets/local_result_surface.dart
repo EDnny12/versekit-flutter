@@ -2,6 +2,9 @@ import 'package:a2ui_core/a2ui_core.dart';
 import 'package:a2ui_flutter/a2ui_flutter.dart';
 import 'package:a2ui_flutter/basic_catalog.dart';
 import 'package:material_ui/material_ui.dart';
+// The pinned A2UI basic catalog uses Flutter's legacy Material theme.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy;
 
 import '../../domain/entities/character.dart';
 import 'research_content.dart' show displayStatus, displaySpecies;
@@ -12,10 +15,12 @@ class LocalResultSurface extends StatefulWidget {
     required this.characters,
     required this.onOpen,
     this.summary,
+    required this.source,
   });
   final List<Character> characters;
   final void Function(Character) onOpen;
   final String? summary;
+  final String source;
   @override
   State<LocalResultSurface> createState() => _LocalResultSurfaceState();
 }
@@ -44,21 +49,36 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
       surface = created;
     });
     final components = <Map<String, Object?>>[
+      {'id': 'root', 'component': 'Card', 'child': 'content'},
       {
-        'id': 'root',
+        'id': 'content',
         'component': 'Column',
         'children': [
+          'source',
           if (widget.summary != null) 'summary',
-          for (final c in widget.characters) 'button_${c.id}',
+          for (final c in widget.characters) 'row_${c.id}',
         ],
       },
+      {'id': 'source', 'component': 'Text', 'text': widget.source},
       if (widget.summary != null)
         {'id': 'summary', 'component': 'Text', 'text': widget.summary},
       for (final c in widget.characters) ...[
         {
+          'id': 'row_${c.id}',
+          'component': 'Column',
+          'children': ['name_${c.id}', 'details_${c.id}', 'button_${c.id}'],
+        },
+        {'id': 'name_${c.id}', 'component': 'Text', 'text': c.name},
+        {
+          'id': 'details_${c.id}',
+          'component': 'Text',
+          'text': '${displayStatus(c.status)} · ${displaySpecies(c.species)}',
+        },
+        {
           'id': 'button_${c.id}',
           'component': 'Button',
           'child': 'label_${c.id}',
+          'variant': 'borderless',
           'action': {
             'event': {'name': 'open_${c.id}'},
           },
@@ -66,8 +86,7 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
         {
           'id': 'label_${c.id}',
           'component': 'Text',
-          'text':
-              '${c.name} · ${displayStatus(c.status)} · ${displaySpecies(c.species)}',
+          'text': 'Abrir ficha de ${c.name}',
         },
       ],
     ];
@@ -96,7 +115,28 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
   }
 
   @override
-  Widget build(BuildContext context) => surface == null
-      ? const SizedBox.shrink()
-      : A2uiSurface(surface: surface!);
+  Widget build(BuildContext context) {
+    if (surface == null) return const SizedBox.shrink();
+    final appTheme = Theme.of(context);
+    final colors = appTheme.colorScheme;
+    final scheme =
+        legacy.ColorScheme.fromSeed(
+          seedColor: colors.primary,
+          brightness: colors.brightness,
+        ).copyWith(
+          primary: colors.primary,
+          onPrimary: colors.onPrimary,
+          surface: colors.surface,
+          onSurface: colors.onSurface,
+          surfaceContainerLow: colors.surfaceContainerLow,
+          onSurfaceVariant: colors.onSurfaceVariant,
+        );
+    return legacy.Theme(
+      data: legacy.ThemeData(
+        colorScheme: scheme,
+        cardTheme: legacy.CardThemeData(color: appTheme.cardTheme.color),
+      ),
+      child: A2uiSurface(surface: surface!),
+    );
+  }
 }

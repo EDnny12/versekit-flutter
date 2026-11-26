@@ -2,6 +2,17 @@
 
 Los criterios corresponden al [PRD](VerseKit/PRD_VerseKit_v3.md). La evidencia se registra por estado del código y por tipo de prueba. El emulador confirma instalación y comportamiento de Android. La prueba sintética de iOS confirma integración y navegación. La ejecución en hardware apto y la inferencia real tienen verificaciones propias.
 
+## Pulido de Atlas, Perfil y Astrolabio
+
+| Prueba | Resultado |
+| --- | --- |
+| APK actualizado | `build/VerseKit.apk`, 69 397 728 bytes. SHA-256 `513a416a970e14c8c506379e6501b13b3684967c4102bb40f683d29cadbbbc11`. `apksigner` confirmó la firma v2 de demostración, con la misma huella de certificado que D12. |
+| Formato, análisis y regresiones | `./scripts/check.sh --base 9f301c9 all` pasó con 199 pruebas. Cubren selección por capacidad del equipo, persistencia del modo, revocación, escrituras interrumpidas y reintento, navegación, borrador y apertura de fichas desde A2UI. La prueba del resultado oscuro verifica la paleta y la acción. |
+| Android API 36 | El APK actualizado conservó el nodo y quitó los conteos de Atlas. Perfil abrió el selector con dos títulos en el emulador incompatible. El árbol de accesibilidad registró estado seleccionado al elegir En la nube y al volver a Respuestas básicas. Después de reiniciar con modo avión y Wi-Fi apagado, Astrolabio buscó en el archivo, mostró el resultado con la paleta oscura y abrió la ficha guardada al tocar su acción. |
+| iPhone 17 simulado | `flutter test --no-pub integration_test/adaptive_smoke_test.dart` pasó 2 pruebas en iOS 27.2. Incluyen las entradas a Perfil y Astrolabio, el regreso a Atlas y la cabecera con controles accesibles al ampliar texto. |
+
+[Criterios del pulido](specs/atlas-profile-astrolabio-polish.md)
+
 ## Evidencia registrada durante el desarrollo
 
 | Evidencia | Entorno y resultado |

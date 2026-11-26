@@ -288,8 +288,8 @@ void main() {
     await tester.tap(find.text('Guardar expediente'));
     await tester.pumpAndSettle();
     expect(find.text('Quitar expediente'), findsOneWidget);
-    await tester.ensureVisible(find.text('Investigar con Copilot'));
-    await tester.tap(find.text('Investigar con Copilot'));
+    await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+    await tester.tap(find.text('Investigar con Astrolabio'));
     await tester.pumpAndSettle();
     expect(find.text('Contexto: Rick'), findsOneWidget);
     expect(
@@ -297,6 +297,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Abrir ficha'), findsOneWidget);
+    await tester.ensureVisible(find.text('Consultar datos'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Consultar datos'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Fuente: Expediente guardado'), findsOneWidget);
@@ -339,11 +341,11 @@ void main() {
         await tester.pumpAndSettle();
         if (deleteFromSubject) {
           await tester.scrollUntilVisible(
-            find.text('Investigar con Copilot'),
+            find.text('Investigar con Astrolabio'),
             200,
             scrollable: find.byType(Scrollable).last,
           );
-          await tester.tap(find.text('Investigar con Copilot'));
+          await tester.tap(find.text('Investigar con Astrolabio'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('¿En qué episodios aparece?'));
           await tester.pumpAndSettle();
@@ -373,8 +375,8 @@ void main() {
         if (deleteFromSubject) {
           await tester.tap(find.byTooltip('Atrás'));
         } else {
-          await tester.ensureVisible(find.text('Investigar con Copilot'));
-          await tester.tap(find.text('Investigar con Copilot'));
+          await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+          await tester.tap(find.text('Investigar con Astrolabio'));
         }
         await tester.pumpAndSettle();
         expect(find.text('Contexto: Rick'), findsNothing);
@@ -428,8 +430,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Investigar con Copilot'));
-    await tester.tap(find.text('Investigar con Copilot'));
+    await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+    await tester.tap(find.text('Investigar con Astrolabio'));
     await tester.pumpAndSettle();
     expect(find.text('Contexto: Public Rick'), findsOneWidget);
     expect(
@@ -466,7 +468,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Con vida · Criatura mitológica'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Expediente guardado')), findsNothing);
-    await tester.tap(find.text('Rick'));
+    await tester.tap(find.text('Rick').last);
     await tester.pumpAndSettle();
     expect(find.text('Con vida · Criatura mitológica'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -487,12 +489,12 @@ void main() {
     await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
     expect(
-      tester.getSemantics(find.text('Rick')).label,
+      tester.getSemantics(find.text('Rick').last).label,
       contains('Expediente guardado'),
     );
     expect(
       tester
-          .getSemantics(find.text('Rick'))
+          .getSemantics(find.text('Rick').last)
           .getSemanticsData()
           .hasAction(SemanticsAction.tap),
       isTrue,
@@ -500,18 +502,18 @@ void main() {
     await tester.tap(find.text('Archivo').last);
     await tester.pumpAndSettle();
     expect(find.text('Con vida · Criatura mitológica'), findsOneWidget);
-    await tester.tap(find.byTooltip('Abrir Copilot'));
+    await tester.tap(find.byTooltip('Abrir Astrolabio'));
     await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'Consulta de investigación');
     await tester.enterText(field, 'Rick');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Rick · Con vida · Criatura mitológica'),
+      find.text('Rick').last,
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Rick · Con vida · Criatura mitológica'), findsOneWidget);
+    expect(find.text('Rick').last, findsOneWidget);
     semantics.dispose();
   });
 
@@ -567,12 +569,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cómo responde Copilot'));
+    await tester.tap(find.text('Cómo responde Astrolabio'));
     await tester.pumpAndSettle();
-    expect(find.text('En este dispositivo'), findsNothing);
+    expect(find.text('En el dispositivo'), findsNothing);
     expect(
       tester
-          .getSemantics(find.text('Sin IA').last)
+          .getSemantics(find.text('Respuestas básicas').last)
           .flagsCollection
           .isSelected
           .toBoolOrNull(),
@@ -590,7 +592,7 @@ void main() {
     );
     expect(
       tester
-          .getSemantics(find.text('Sin IA').last)
+          .getSemantics(find.text('Respuestas básicas').last)
           .flagsCollection
           .isSelected
           .toBoolOrNull(),
@@ -1211,7 +1213,10 @@ void main() {
             expect(fullNode.right, lessThanOrEqualTo(viewport.right));
             expect(fullNode.bottom, lessThanOrEqualTo(viewport.bottom));
             expect(
-              find.descendant(of: node, matching: find.text('Sin copia')),
+              find.descendant(
+                of: node,
+                matching: find.text('Retrato pendiente'),
+              ),
               findsOneWidget,
             );
             expect(
@@ -1497,6 +1502,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(scroll.position.pixels, greaterThan(0));
       final action = find.text('Explorar personajes');
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
       expect(action, findsOneWidget);
       expect(tester.getRect(action).bottom, lessThanOrEqualTo(520));
       await tester.tap(action);
@@ -1595,7 +1602,7 @@ void main() {
       await tester.pumpAndSettle();
       final before = scroll.offset;
       expect(before, greaterThan(0));
-      await tester.tap(find.byTooltip('Abrir Copilot'));
+      await tester.tap(find.byTooltip('Abrir Astrolabio'));
       await tester.pumpAndSettle();
       expect(find.text('Contexto: Explorar'), findsOneWidget);
       expect(
@@ -1606,13 +1613,15 @@ void main() {
       await tester.tap(find.text('Ver resultados de esta búsqueda'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Rick Alive · Con vida · Humano'),
+        find.text('Abrir ficha de Rick Alive'),
         150,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Rick Dead · Fallecido · Humano'), findsNothing);
+      expect(find.text('Rick Dead'), findsNothing);
       expect(catalog.calls, calls);
-      await tester.tap(find.text('Rick Alive · Con vida · Humano'));
+      await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Abrir ficha de ').last);
       await tester.pumpAndSettle();
       expect(find.text('Ficha de investigación'), findsOneWidget);
       await tester.tap(find.byTooltip('Atrás'));
@@ -1625,7 +1634,7 @@ void main() {
       await tester.tap(find.byTooltip('Quitar contexto'));
       await tester.pumpAndSettle();
       expect(find.text('Ver resultados de esta búsqueda'), findsNothing);
-      expect(find.text('Rick Alive · Con vida · Humano'), findsNothing);
+      expect(find.text('Rick Alive'), findsNothing);
       await tester.tap(find.byTooltip('Atrás'));
       await tester.pumpAndSettle();
       expect(container.read(researchControllerProvider).value!.query, 'Rick');
@@ -1666,7 +1675,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Con vida').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Abrir Copilot'));
+      await tester.tap(find.byTooltip('Abrir Astrolabio'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Búsqueda: Todos los nombres · Estado: Con vida'),
@@ -1675,11 +1684,11 @@ void main() {
       await tester.tap(find.text('Ver resultados de esta búsqueda'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Morty Alive · Con vida · Humano'),
+        find.text('Morty Alive'),
         150,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Rick Dead · Fallecido · Humano'), findsNothing);
+      expect(find.text('Rick Dead'), findsNothing);
     },
   );
 
@@ -1766,7 +1775,7 @@ void main() {
     expect(find.text('VerseKit'), findsOneWidget);
     expect(find.bySemanticsLabel('VerseKit'), findsOneWidget);
     final title = tester.getRect(find.text('VerseKit'));
-    for (final tooltip in ['Buscar personajes', 'Abrir Copilot', 'Perfil']) {
+    for (final tooltip in ['Buscar personajes', 'Abrir Astrolabio', 'Perfil']) {
       final rect = tester.getRect(find.byTooltip(tooltip));
       expect(rect.width, greaterThanOrEqualTo(44));
       expect(rect.height, greaterThanOrEqualTo(44));
@@ -2043,10 +2052,10 @@ void main() {
     }
     await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
-    expect(find.text('Cómo responde Copilot'), findsOneWidget);
-    await tester.tap(find.text('Cómo responde Copilot'));
+    expect(find.text('Cómo responde Astrolabio'), findsOneWidget);
+    await tester.tap(find.text('Cómo responde Astrolabio'));
     await tester.pumpAndSettle();
-    expect(find.text('En este dispositivo'), findsNothing);
+    expect(find.text('En el dispositivo'), findsNothing);
 
     expect(find.byType(NavigationBar), findsNothing);
     expect(tester.takeException(), isNull);
@@ -2207,7 +2216,12 @@ void main() {
     expect(find.text('Sin coincidencias'), findsOneWidget);
     await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
-    expect(find.text('Tu espacio'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Cambiar de investigador'),
+      150,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Cambiar de investigador'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -2570,14 +2584,17 @@ void main() {
       await show(
         HomeScreen(onContinue: () {}, onNavigate: (_) {}, onOpen: (_) {}),
       );
-      expect(find.textContaining('1 expediente ·'), findsOneWidget);
+      expect(find.textContaining('1 expediente ·'), findsNothing);
       await show(ArchiveScreen(onOpen: (_) {}, onExplore: () {}));
       expect(
         find.textContaining('1 ficha guardada en este dispositivo'),
         findsOneWidget,
       );
       await show(ProfileScreen(onSignOut: () {}));
-      expect(find.text('1 expediente local'), findsOneWidget);
+      expect(
+        find.text('1 expediente guardado en este dispositivo'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -2906,8 +2923,8 @@ void main() {
       container.read(researchControllerProvider).value!.profile!.lastName,
       'Rick Two',
     );
-    expect(find.text('Investigar con Copilot'), findsOneWidget);
-    await tester.tap(find.text('Investigar con Copilot'));
+    expect(find.text('Investigar con Astrolabio'), findsOneWidget);
+    await tester.tap(find.text('Investigar con Astrolabio'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Ficha seleccionada · Catálogo público'),
@@ -2939,15 +2956,17 @@ void main() {
     await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'Consulta de investigación');
     await tester.enterText(field, 'Rick');
-    await tester.ensureVisible(find.text('Preguntar a Copilot'));
-    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.ensureVisible(find.text('Enviar consulta'));
+    await tester.tap(find.text('Enviar consulta'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Rick · Con vida · Humano'),
+      find.text('Rick').last,
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('Rick · Con vida · Humano'));
+    await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Abrir ficha de ').last);
     await tester.pump();
     await tester.ensureVisible(field);
     await tester.tap(field);
@@ -2974,12 +2993,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Abrir Copilot'));
+    await tester.tap(find.byTooltip('Abrir Astrolabio'));
     await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'Consulta de investigación');
     await tester.enterText(field, 'Rick');
-    await tester.ensureVisible(find.text('Preguntar a Copilot'));
-    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.ensureVisible(find.text('Enviar consulta'));
+    await tester.tap(find.text('Enviar consulta'));
     await tester.pumpAndSettle();
     final editor = tester.widget<EditableText>(
       find.descendant(of: field, matching: find.byType(EditableText)),
@@ -2992,7 +3011,7 @@ void main() {
     tester.testTextInput.hide();
     await tester.pump();
     await tester.scrollUntilVisible(
-      find.text('Rick · Con vida · Humano'),
+      find.text('Abrir ficha de Rick'),
       150,
       scrollable: find
           .descendant(
@@ -3001,17 +3020,19 @@ void main() {
           )
           .first,
     );
-    await tester.tap(find.text('Rick · Con vida · Humano'));
+    await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Investigar con Copilot'));
-    await tester.tap(find.text('Investigar con Copilot'));
+    await tester.tap(find.textContaining('Abrir ficha de ').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+    await tester.tap(find.text('Investigar con Astrolabio'));
     await tester.pumpAndSettle();
     expect(find.text('Contexto: Rick'), findsOneWidget);
     expect(
       find.textContaining('Ficha seleccionada · Expediente guardado'),
       findsOneWidget,
     );
-    expect(find.text('Rick · Con vida · Humano'), findsNothing);
+    expect(find.text('Con vida · Humano'), findsNothing);
     await tester.tap(find.text('¿En qué episodios aparece?'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -3036,7 +3057,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Rick · Con vida · Humano'),
+      find.text('Abrir ficha de Rick'),
       150,
       scrollable: find
           .descendant(
@@ -3045,7 +3066,7 @@ void main() {
           )
           .first,
     );
-    expect(find.text('Rick · Con vida · Humano'), findsOneWidget);
+    expect(find.text('Rick').last, findsOneWidget);
     expect(editor.focusNode.hasFocus, isFalse);
     expect(tester.testTextInput.isVisible, isFalse);
     expect(find.textContaining('no hay episodios verificables'), findsNothing);
@@ -3072,8 +3093,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rick'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Investigar con Copilot'));
-      await tester.tap(find.text('Investigar con Copilot'));
+      await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+      await tester.tap(find.text('Investigar con Astrolabio'));
       await tester.pumpAndSettle();
       expect(find.text('Contexto: Rick'), findsOneWidget);
       final controller = container.read(researchControllerProvider.notifier);
@@ -3119,7 +3140,7 @@ void main() {
       await tester.tap(find.text('Rick'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Investigar con Copilot'),
+        find.text('Investigar con Astrolabio'),
         -200,
         scrollable: find
             .descendant(
@@ -3128,7 +3149,9 @@ void main() {
             )
             .first,
       );
-      await tester.tap(find.text('Investigar con Copilot'));
+      await tester.tap(find.text('Investigar con Astrolabio'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Consultar datos'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Consultar datos'));
       await tester.pumpAndSettle();
@@ -3194,16 +3217,18 @@ void main() {
       await tester.tap(find.text('Explorar').last);
       await tester.pumpAndSettle();
       expect(find.text('1 personaje cargado'), findsOneWidget);
-      await tester.tap(find.byTooltip('Abrir Copilot'));
+      await tester.tap(find.byTooltip('Abrir Astrolabio'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ver resultados de esta búsqueda'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Public Rick · Fallecido · Humano'),
+        find.text('Abrir ficha de Public Rick'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Public Rick · Fallecido · Humano'));
+      await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Abrir ficha de ').last);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Ver ficha completa'),
@@ -3226,7 +3251,7 @@ void main() {
       expect(find.text('Desconocido'), findsNWidgets(2));
       expect(find.text('1 participación'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Investigar con Copilot'),
+        find.text('Investigar con Astrolabio'),
         -200,
         scrollable: find
             .descendant(
@@ -3235,7 +3260,9 @@ void main() {
             )
             .first,
       );
-      await tester.tap(find.text('Investigar con Copilot'));
+      await tester.tap(find.text('Investigar con Astrolabio'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Consultar datos'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Consultar datos'));
       await tester.pumpAndSettle();
@@ -3313,11 +3340,11 @@ void main() {
       await tester.tap(find.text('Abrir ficha'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Investigar con Copilot'),
+        find.text('Investigar con Astrolabio'),
         200,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.text('Investigar con Copilot'));
+      await tester.tap(find.text('Investigar con Astrolabio'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Ficha seleccionada · Catálogo público'),
@@ -3416,7 +3443,11 @@ void main() {
         findsOneWidget,
       );
       final field = find.widgetWithText(TextField, 'Consulta de investigación');
-      await tester.ensureVisible(field);
+      await tester.scrollUntilVisible(
+        field,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.enterText(field, '¿En qué episodios aparece?');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
@@ -3435,6 +3466,8 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Contexto: Rick'), findsOneWidget);
+      await tester.ensureVisible(find.text('Consultar datos'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Consultar datos'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Fuente: Catálogo público'), findsOneWidget);
@@ -3482,6 +3515,9 @@ void main() {
         routing.rick,
         routing.morty,
       ]);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('Opciones ·'));
+      await tester.tap(find.textContaining('Opciones ·'));
       await tester.pumpAndSettle();
       expect(
         find.widgetWithText(TextFormField, 'Rick Sanchez'),
@@ -3544,7 +3580,7 @@ void main() {
     );
     await tester.pumpWidget(screen([routing.rick]));
     await tester.enterText(find.byType(TextField).first, 'Busca a Rick');
-    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.tap(find.text('Enviar consulta'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Sin conexión · Asistente por reglas'),
@@ -3560,7 +3596,7 @@ void main() {
       findsOneWidget,
     );
     await tester.pumpWidget(screen([]));
-    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.tap(find.text('Enviar consulta'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No hay coincidencias'), findsOneWidget);
     await tester.pumpWidget(screen([routing.rick]));
@@ -3604,10 +3640,12 @@ void main() {
       ),
     );
     await tester.enterText(find.byType(TextField), 'Rick');
-    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.tap(find.text('Enviar consulta'));
     await tester.pumpAndSettle();
-    expect(find.text('Rick · Con vida · Humano'), findsOneWidget);
-    await tester.tap(find.text('Rick · Con vida · Humano'));
+    expect(find.text('Rick').last, findsOneWidget);
+    await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Abrir ficha de ').last);
     await tester.pump();
     expect(opened?.id, 1);
   });
@@ -3692,14 +3730,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Abrir Copilot'));
+    await tester.tap(find.byTooltip('Abrir Astrolabio'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Rick');
-    await tester.tap(find.text('Preguntar a Copilot'));
+    await tester.tap(find.text('Enviar consulta'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -350));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Rick · Con vida · Humano'));
+    await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Abrir ficha de ').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar expediente'));
     await tester.pumpAndSettle();
@@ -3707,7 +3747,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
-    expect(find.text('Rick · Con vida · Humano'), findsNothing);
+    expect(find.text('Con vida · Humano'), findsNothing);
     expect(find.textContaining('No hay coincidencias'), findsOneWidget);
   });
   testWidgets(
