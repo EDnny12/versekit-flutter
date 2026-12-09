@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_displaymode/flutter_displaymode.dart';
 
 import 'app.dart';
 import 'features/research/presentation/providers/findings_provider.dart';
@@ -16,6 +20,21 @@ Future<void> main() async {
     app = wrapIosGlass(app);
   }
   runApp(app);
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    unawaited(_requestHighRefreshRate());
+  }
+}
+
+Future<void> _requestHighRefreshRate() async {
+  try {
+    await FlutterDisplayMode.setHighRefreshRate();
+  } on MissingPluginException {
+    // The display-mode plugin may be unavailable in some Android hosts.
+  } on PlatformException {
+    // Devices or platform versions may reject the requested display mode.
+  } catch (_) {
+    // Refresh-rate selection is best-effort and must not interrupt startup.
+  }
 }
 
 class FindingRecoveryBootstrap extends ConsumerStatefulWidget {

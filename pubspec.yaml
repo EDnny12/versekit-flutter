@@ -1,7 +1,7 @@
 name: versekit
 description: VerseKit, a portable multiverse research toolkit.
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+3
 environment:
   sdk: ^3.14.0
 dependencies:
@@ -34,6 +34,7 @@ dependencies:
   cached_network_image_ce: ^4.14.0
   image_picker: ^1.2.4
   geolocator: ^14.1.2
+  flutter_displaymode: ^0.7.0
 dev_dependencies:
   integration_test:
     sdk: flutter

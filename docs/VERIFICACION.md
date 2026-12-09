@@ -4,6 +4,14 @@ Acceptance criteria follow the [PRD](VerseKit/PRD_VerseKit_v3.md), available in 
 
 ## Current build verification
 
+The [v1.0.2 release](https://github.com/EDnny12/versekit-flutter/releases/tag/v1.0.2) identifies the source for `build/VerseKit.apk`, version `1.0.2+3`, package `com.ednny.versekit`. `flutter build apk --release` produced a 72,475,808-byte APK with SHA-256 `d88a12c7c7e077393a25e3cfbe197deb545555865e5c626db46f7f6c4d4659b9`. The APK includes arm64-v8a, armeabi-v7a, and x86_64, supports Android 8/API 26 and above, and targets API 36. ZIP integrity, 16 KB ZIP alignment, and APK Signature Scheme v2 checks passed. The demo certificate SHA-256 is `8612f3539e13557de64845739972fd0fa08377d4d65c2b79797ef1ef696f5c76`.
+
+Android starts the app and requests the highest refresh rate available at the current resolution using `flutter_displaymode` 0.7.0. The iOS Runner configuration has `CADisableMinimumFrameDurationOnPhone` enabled. The operating system and display determine the active rate. Refresh rates and the new APK's runtime behavior still need verification on compatible devices.
+
+`flutter pub upgrade` resolved the dependencies within the declared constraints. Geolocator resolved to 14.2.0. `connectivity_plus` stayed at 7.3.1 because 7.3.2 requires `nm` 0.6 and `dbus` 0.8, while `geolocator_linux` requires `dbus` 0.7. `./scripts/check.sh --base 19c867f flutter` passed formatting, analysis, and 466 tests.
+
+## Previous 1.0.1 release evidence
+
 The [v1.0.1 release](https://github.com/EDnny12/versekit-flutter/releases/tag/v1.0.1) identifies the source for the distribution APK `build/VerseKit.apk`. The app version is `1.0.1+2` and the package is `com.ednny.versekit`. `flutter build apk --release` produced a 72,475,832-byte APK with SHA-256 `7ab2ef755d54582fd6054e828c05128fb966be15f9dffbcb66df34d1c3835b3b`. The APK includes arm64-v8a, armeabi-v7a, and x86_64, supports Android 8/API 26 and above, and targets API 36. ZIP integrity, 16 KB ZIP alignment, and APK Signature Scheme v2 checks passed. The demo certificate SHA-256 is `8612f3539e13557de64845739972fd0fa08377d4d65c2b79797ef1ef696f5c76`.
 
 `./scripts/check.sh --base 358f7d9 all` passed formatting, static analysis, and 466 tests. A regression test uses a simulated cloud provider to produce a contextual explanation, then verifies that it clears when Astrolabio shows Explore results, a dossier summary, or episodes. Device testing for this APK is pending. The release uses the rules-based assistant without Firebase configuration. Live Gemini and native inference on eligible devices remain unverified.

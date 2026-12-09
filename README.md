@@ -8,9 +8,9 @@ VerseKit is a mobile app for exploring the public Rick and Morty catalog, keepin
 
 ## Try the app
 
-The release APK for installation is **`VerseKit.apk`**, version **1.0.1+2**, for Android 8 (API 26) or later. Download it from the GitHub release or use `build/VerseKit.apk` if you already have the distribution file in your project folder.
+The release APK for installation is **`VerseKit.apk`**, version **1.0.2+3**, for Android 8 (API 26) or later. Download it from the GitHub release or use `build/VerseKit.apk` if you already have the distribution file in your project folder.
 
-[Download VerseKit.apk](https://github.com/EDnny12/versekit-flutter/releases/download/v1.0.1/VerseKit.apk)
+[Download VerseKit.apk](https://github.com/EDnny12/versekit-flutter/releases/download/v1.0.2/VerseKit.apk)
 
 ```sh
 adb install -r build/VerseKit.apk
@@ -22,7 +22,7 @@ If you downloaded the APK separately, run this command from its download folder:
 adb install -r VerseKit.apk
 ```
 
-You can also install it from Android's file manager. SHA-256: `7ab2ef755d54582fd6054e828c05128fb966be15f9dffbcb66df34d1c3835b3b`. The [verification matrix](docs/VERIFICACION.md) records the APK signature and metadata.
+You can also install it from Android's file manager. SHA-256: `d88a12c7c7e077393a25e3cfbe197deb545555865e5c626db46f7f6c4d4659b9`. The [verification matrix](docs/VERIFICACION.md) records the APK signature and metadata.
 
 Demo sign-in is local. Use the fictional number `+1 202 555 0101` and code `2468`. To check investigator separation, sign in with `+1 202 555 0102` and save a different dossier. These values do not verify identity or send an SMS.
 
@@ -56,6 +56,7 @@ These are genuine screenshots from verification runs in the iOS simulator and An
 - **A2UI** for Astrolabio result surfaces rendered with VerseKit components, and **Genkit** with **Firebase AI Logic** for optional cloud composition.
 - **Gemini Nano** through Android AICore and Apple Foundation Models when supported by the device and operating system.
 - **Material 3 Expressive** on Android and **Liquid Glass Widgets** on iOS, with accessibility and reduced-transparency accommodations.
+- Android requests the highest refresh rate available at the current resolution through `flutter_displaymode`. The iOS configuration enables higher refresh rates on supported iPhones through ProMotion. The device and operating system choose the active refresh rate.
 
 Declared and locked dependency versions are in `pubspec.yaml` and `pubspec.lock`. See the [Firebase AI Logic configuration guide](docs/CONFIGURACION_FIREBASE.md) for optional cloud setup.
 
@@ -121,7 +122,7 @@ Flutter writes the generated APK to `build/app/outputs/flutter-apk/app-release.a
 
 ## Git and development conventions
 
-The local commit history is on `main` and primarily uses `fix:` messages, with `feat:`, `chore:`, and `docs:` also present. GitHub hosts the `v1.0.1` release. The Git Flow branch model below is a recommendation for future contributions.
+The local commit history is on `main` and primarily uses `fix:` messages, with `feat:`, `chore:`, and `docs:` also present. GitHub hosts the `v1.0.2` release. The Git Flow branch model below is a recommendation for future contributions.
 
 ### Branches
 
@@ -143,7 +144,7 @@ Useful types include `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `chore`,
 
 ### Versions
 
-When preparing a release, Semantic Versioning uses `MAJOR.MINOR.PATCH` to communicate breaking changes, backward-compatible features, and backward-compatible fixes. The `version` field in `pubspec.yaml` combines the app version and build number. The current value is `1.0.1+2`.
+When preparing a release, Semantic Versioning uses `MAJOR.MINOR.PATCH` to communicate breaking changes, backward-compatible features, and backward-compatible fixes. The `version` field in `pubspec.yaml` combines the app version and build number. The current value is `1.0.2+3`.
 
 ## Documentation
 
