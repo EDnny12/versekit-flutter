@@ -34,32 +34,20 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.blur_circular,
-                  size: 58,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(height: 30),
                 Text(
-                  'VERSEKIT',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    letterSpacing: 4,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Tu universo de investigación.',
-                  style: Theme.of(context).textTheme.displaySmall
+                  'Bienvenido a VerseKit',
+                  style: Theme.of(context).textTheme.headlineMedium
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 const Text(
-                  'Explora. Descubre. Conserva.\nTu espacio te espera en este dispositivo.',
+                  'Abre tu espacio de investigación en este dispositivo.',
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
                 TextField(
                   controller: phone,
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.next,
                   onChanged: (_) {
@@ -74,9 +62,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Incluye el código de país con + o 00. Sin prefijo, 10 dígitos usan +52.',
-                  style: TextStyle(color: Colors.white70),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 22),
                 if (verifying)
@@ -92,6 +80,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: code,
+                    onTapOutside: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.done,
                     onChanged: (_) {
@@ -150,11 +140,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       verifying ? 'Confirmar acceso simulado' : 'Continuar',
                     ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Este acceso identifica espacios locales; no protege tus datos como una cuenta segura.',
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               ],
             ),

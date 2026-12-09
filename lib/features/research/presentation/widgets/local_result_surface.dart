@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/material.dart' as legacy;
 
 import '../../domain/entities/character.dart';
-import 'research_content.dart' show displayStatus, displaySpecies;
+import 'research_content.dart'
+    show displayStatus, displaySpecies, displayCatalogName;
 
 class LocalResultSurface extends StatefulWidget {
   const LocalResultSurface({
@@ -48,10 +49,24 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
     processor.model.onSurfaceCreated.subscribe((created) {
       surface = created;
     });
+    String detailsFor(Character character) {
+      final sameName = widget.characters
+          .where((other) => other.name == character.name)
+          .toList();
+      final sameDetails = sameName.where(
+        (other) =>
+            other.status == character.status &&
+            other.species == character.species &&
+            other.origin == character.origin,
+      );
+      return '${displayStatus(character.status)} · ${displaySpecies(character.species)}'
+          '${sameName.length > 1 ? ' · ${displayCatalogName(character.origin)}' : ''}'
+          '${sameDetails.length > 1 ? ' · Ficha ${character.id}' : ''}';
+    }
+
     final components = <Map<String, Object?>>[
-      {'id': 'root', 'component': 'Card', 'child': 'content'},
       {
-        'id': 'content',
+        'id': 'root',
         'component': 'Column',
         'children': [
           'source',
@@ -68,11 +83,28 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
       if (widget.summary != null)
         {'id': 'summary', 'component': 'Text', 'text': widget.summary},
       for (final c in widget.characters) ...[
-        {'id': 'card_${c.id}', 'component': 'Card', 'child': 'row_${c.id}'},
+        {'id': 'card_${c.id}', 'component': 'Card', 'child': 'button_${c.id}'},
+        {
+          'id': 'button_${c.id}',
+          'component': 'Button',
+          'child': 'row_${c.id}',
+          'variant': 'borderless',
+          '@accessibility': {'description': 'Abrir ficha'},
+          'action': {
+            'event': {'name': 'open_${c.id}'},
+          },
+        },
         {
           'id': 'row_${c.id}',
+          'component': 'Row',
+          'align': 'center',
+          'children': ['facts_${c.id}', 'arrow_${c.id}'],
+        },
+        {
+          'id': 'facts_${c.id}',
           'component': 'Column',
-          'children': ['name_${c.id}', 'details_${c.id}', 'button_${c.id}'],
+          'weight': 1,
+          'children': ['name_${c.id}', 'details_${c.id}'],
         },
         {
           'id': 'name_${c.id}',
@@ -83,23 +115,10 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
         {
           'id': 'details_${c.id}',
           'component': 'Text',
-          'text': '${displayStatus(c.status)} · ${displaySpecies(c.species)}',
+          'text': detailsFor(c),
           'variant': 'caption',
         },
-        {
-          'id': 'button_${c.id}',
-          'component': 'Button',
-          'child': 'label_${c.id}',
-          'variant': 'borderless',
-          'action': {
-            'event': {'name': 'open_${c.id}'},
-          },
-        },
-        {
-          'id': 'label_${c.id}',
-          'component': 'Text',
-          'text': 'Abrir ficha de ${c.name}',
-        },
+        {'id': 'arrow_${c.id}', 'component': 'Icon', 'name': 'arrowForward'},
       ],
     ];
     processor.processMessages([
@@ -146,9 +165,44 @@ class _LocalResultSurfaceState extends State<LocalResultSurface> {
     return legacy.Theme(
       data: legacy.ThemeData(
         colorScheme: scheme,
-        cardTheme: legacy.CardThemeData(color: appTheme.cardTheme.color),
+        cardTheme: legacy.CardThemeData(
+          color: appTheme.cardTheme.color,
+          shape: legacy.RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        textButtonTheme: legacy.TextButtonThemeData(
+          style: legacy.TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            alignment: AlignmentDirectional.centerStart,
+            foregroundColor: colors.onSurface,
+          ),
+        ),
       ),
-      child: A2uiSurface(surface: surface!),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.source.contains('Comparación')
+                ? 'Comparación'
+                : widget.characters.isEmpty
+                ? 'Respuesta'
+                : 'Resultados',
+            style: appTheme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          DefaultTextStyle.merge(
+            style:
+                appTheme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ) ??
+                const TextStyle(fontWeight: FontWeight.w600),
+            child: A2uiSurface(surface: surface!),
+          ),
+        ],
+      ),
     );
   }
 }

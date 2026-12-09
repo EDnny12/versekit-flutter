@@ -17,13 +17,11 @@ class AtlasMap extends StatefulWidget {
     required this.characters,
     required this.onOpen,
     this.selectedId,
-    this.portraitReadyIds = const {},
     this.slots = const {},
     this.onViewportPointer,
   });
   final List<Character> characters;
   final int? selectedId;
-  final Set<int> portraitReadyIds;
   final Map<int, int> slots;
   final void Function(PointerEvent event, bool down)? onViewportPointer;
   final void Function(Character) onOpen;
@@ -219,8 +217,6 @@ class _AtlasMapState extends State<AtlasMap> {
                                     GlobalKey.new,
                                   ),
                                   character: widget.characters[i],
-                                  portraitReady: widget.portraitReadyIds
-                                      .contains(widget.characters[i].id),
                                   selected:
                                       widget.characters[i].id ==
                                       widget.selectedId,
@@ -270,12 +266,10 @@ class _Node extends StatelessWidget {
     required this.character,
     required this.onTap,
     required this.selected,
-    required this.portraitReady,
   });
   final Character character;
   final VoidCallback onTap;
   final bool selected;
-  final bool portraitReady;
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
@@ -283,8 +277,7 @@ class _Node extends StatelessWidget {
     selected: selected,
     button: true,
     onTap: onTap,
-    label:
-        'Abrir ${character.name}, texto sin conexión, ${portraitReady ? 'retrato guardado' : 'retrato pendiente'}',
+    label: 'Abrir ${character.name}',
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
@@ -320,12 +313,6 @@ class _Node extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 5),
-            Text(
-              portraitReady ? 'Retrato listo' : 'Retrato pendiente',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
             Text(
               character.name,
               textAlign: TextAlign.center,

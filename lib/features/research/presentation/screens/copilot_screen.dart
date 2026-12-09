@@ -13,8 +13,164 @@ import '../models/character_source.dart';
 
 import '../../domain/entities/character.dart';
 import '../widgets/local_result_surface.dart';
-import '../widgets/intelligence_settings.dart';
 import '../widgets/research_content.dart';
+
+String _comparisonLabel(Character character, List<Character> candidates) {
+  final label =
+      '${character.name} · ${displayStatus(character.status)} · '
+      '${displaySpecies(character.species)} · ${displayCatalogName(character.origin)} · '
+      '${displayCatalogName(character.location)}';
+  final same =
+      candidates
+          .where(
+            (c) =>
+                c.name == character.name &&
+                c.status == character.status &&
+                c.species == character.species &&
+                c.origin == character.origin &&
+                c.location == character.location,
+          )
+          .length >
+      1;
+  return same
+      ? '$label · ${candidates.where((c) => c.name == character.name && c.origin == character.origin).toList().indexOf(character) + 1}'
+      : label;
+}
+
+String _shortComparisonLabel(Character character, List<Character> candidates) {
+  final label = '${character.name} · ${displayCatalogName(character.origin)}';
+  final same =
+      candidates
+          .where(
+            (c) => c.name == character.name && c.origin == character.origin,
+          )
+          .length >
+      1;
+  return same
+      ? '$label · ${candidates.where((c) => c.name == character.name && c.origin == character.origin).toList().indexOf(character) + 1}'
+      : label;
+}
+
+class _ComparisonResult extends StatelessWidget {
+  const _ComparisonResult({
+    required this.characters,
+    required this.source,
+    required this.onOpen,
+  });
+
+  final List<Character> characters;
+  final String source;
+  final void Function(Character) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final first = characters[0], second = characters[1];
+    final firstLabel = first.name == second.name
+        ? _shortComparisonLabel(first, characters)
+        : first.name;
+    final secondLabel = first.name == second.name
+        ? _shortComparisonLabel(second, characters)
+        : second.name;
+    final labels = [firstLabel, secondLabel];
+    final rows = <(String, String, String)>[
+      ('Estado', displayStatus(first.status), displayStatus(second.status)),
+      (
+        'Especie',
+        displaySpecies(first.species),
+        displaySpecies(second.species),
+      ),
+      (
+        'Origen',
+        displayCatalogName(first.origin),
+        displayCatalogName(second.origin),
+      ),
+      (
+        'Ubicación',
+        displayCatalogName(first.location),
+        displayCatalogName(second.location),
+      ),
+    ];
+    final stacked =
+        MediaQuery.textScalerOf(context).scale(1) > 1.4 ||
+        MediaQuery.sizeOf(context).width < 360;
+    Widget characterLink(int index) => TextButton(
+      onPressed: () => onOpen(characters[index]),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        alignment: Alignment.centerLeft,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(labels[index])),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
+    );
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Comparación', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(source, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (stacked)
+                    for (var index = 0; index < characters.length; index++)
+                      characterLink(index)
+                  else
+                    Row(
+                      children: [
+                        const SizedBox(width: 70),
+                        for (var index = 0; index < characters.length; index++)
+                          Expanded(child: characterLink(index)),
+                      ],
+                    ),
+                  for (final (label, left, right) in rows)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: stacked
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(label, style: theme.textTheme.labelLarge),
+                                Text('$firstLabel · $left'),
+                                Text('$secondLabel · $right'),
+                              ],
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: 70,
+                                  child: Text(
+                                    label,
+                                    style: theme.textTheme.labelMedium,
+                                  ),
+                                ),
+                                Expanded(child: Text(left)),
+                                Expanded(child: Text(right)),
+                              ],
+                            ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class ExplorerContext {
   ExplorerContext({
@@ -69,7 +225,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   bool contextRemoved = false;
   bool showSubjectFacts = false;
   bool contextChanging = false;
-  bool showComparisonExample = false;
+  String? _submittedQuery;
   @override
   void initState() {
     super.initState();
@@ -219,6 +375,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
   }
 
   void search() {
+    _submittedQuery = input.text.trim();
     FocusScope.of(context).unfocus();
     final controller = ref.read(
       copilotControllerProvider(
@@ -228,6 +385,13 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
     );
     final normalized = input.text.toLowerCase().trim().replaceAll('é', 'e');
     if (!contextRemoved &&
+        widget.explorer != null &&
+        normalized == 'resultados de explorar') {
+      controller.showExplorerResults(
+        widget.explorer!.results,
+        ready: widget.explorer!.ready,
+      );
+    } else if (!contextRemoved &&
         widget.subject != null &&
         RegExp(r'^[¿? ]*(resume este personaje|resumen del personaje)[?.! ]*$')
             .hasMatch(normalized)) {
@@ -253,11 +417,38 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
     }
   }
 
+  void _clearResults() {
+    ref
+        .read(
+          copilotControllerProvider(
+            widget.profileId,
+            routeId: widget.routeId,
+          ).notifier,
+        )
+        .clearResults();
+    FocusScope.of(context).unfocus();
+    input.clear();
+    setState(() {
+      _submittedQuery = null;
+      showSubjectFacts = false;
+    });
+  }
+
+  Widget _ideaAction(String label, String query, IconData icon) => ActionChip(
+    avatar: Icon(icon, size: 18),
+    label: Text(label),
+    onPressed: () {
+      input.text = query;
+      search();
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final model = ref.watch(
       copilotControllerProvider(widget.profileId, routeId: widget.routeId),
     );
+    final assistantExplanation = model.assistantExplanation;
     final currentIds = widget.characters.map((c) => c.id).toSet();
     final isLocalSearch =
         !model.publicResults &&
@@ -265,14 +456,22 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
         model.matches != null &&
         model.localSearchSource != null;
     final matches = isLocalSearch
-        ? ref
-              .read(searchSavedCharactersUseCaseProvider)
-              .execute(widget.characters, model.activeName, model.filter)
-              .take(20)
-              .toList()
+        ? searchAstrolabioSaved(
+            ref.read(searchSavedCharactersUseCaseProvider),
+            widget.characters,
+            model.activeName,
+            model.filter,
+          )
         : model.publicResults
         ? model.matches
-        : model.matches?.where((c) => currentIds.contains(c.id)).toList();
+        : model.matches
+              ?.where((c) => currentIds.contains(c.id))
+              .map(
+                (c) => widget.characters.firstWhere(
+                  (current) => current.id == c.id,
+                ),
+              )
+              .toList();
     final membershipChanged =
         isLocalSearch &&
         (matches!
@@ -294,8 +493,7 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
       } else if (model.matches != null &&
           matches?.length != model.matches!.length) {
         summary = null;
-      } else if (model.message.contains('Comparación') &&
-          matches?.length == 2) {
+      } else if (model.comparisonMode && matches?.length == 2) {
         final left = widget.characters.firstWhere(
           (c) => c.id == matches![0].id,
         );
@@ -305,13 +503,22 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
         summary = comparisonSummary(left, right);
       }
     }
-    final displayMessage = contextChanging
-        ? 'Actualizando contexto…'
-        : membershipChanged
-        ? matches.isEmpty
-              ? '${model.localSearchSource} · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
-              : '${model.localSearchSource} · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.'
-        : model.message;
+    final displayMessage =
+        (contextChanging
+                ? 'Actualizando contexto…'
+                : membershipChanged
+                ? matches.isEmpty
+                      ? '${model.localSearchSource} · No hay coincidencias en tus expedientes. Prueba otro nombre o explora el catálogo.'
+                      : '${model.localSearchSource} · ${matches.length} ${matches.length == 1 ? 'coincidencia' : 'coincidencias'} en tus expedientes locales.'
+                : model.message)
+            .replaceAll('API pública', 'Catálogo público');
+    final hasOutput =
+        model.loading ||
+        contextChanging ||
+        model.matches != null ||
+        model.summary != null ||
+        model.comparisonFirst != null ||
+        model.message != 'Escribe un nombre para buscar en tus expedientes.';
     return Listener(
       onPointerDown: (_) => _interactionVersion++,
       child: ListView(
@@ -321,147 +528,133 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
           bottomBar: false,
         ),
         children: [
-          Text(
-            '¿Qué quieres investigar?',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Escribe un nombre para buscar en tu archivo o «Busca a Rick Sanchez» para consultar el catálogo público.',
-          ),
-          const SizedBox(height: 16),
+          if (!hasOutput) ...[
+            Text(
+              'Explora el multiverso',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Pregunta por personajes, compara fichas o consulta lo que guardaste.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 20),
+          ],
           TextField(
             controller: input,
             focusNode: queryFocus,
-            decoration: const InputDecoration(
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+            onChanged: (_) {
+              if (_submittedQuery != null) setState(() {});
+            },
+            decoration: InputDecoration(
               labelText: 'Consulta de investigación',
-              prefixIcon: Icon(Icons.search),
+              hintText: '¿Qué quieres investigar?',
+              filled: true,
+              fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
             ),
             onSubmitted: (_) => search(),
           ),
           const SizedBox(height: 12),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: model.loading || contextChanging ? null : search,
-            icon: const Icon(Icons.search),
-            label: const Text('Enviar consulta'),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Tooltip(
+              message: 'Enviar consulta',
+              excludeFromSemantics: true,
+              child: FilledButton.icon(
+                onPressed: model.loading || contextChanging ? null : search,
+                icon: const Icon(Icons.send),
+                label: const Text('Enviar consulta'),
+              ),
+            ),
           ),
-          if (model.nameSearchActive || model.activeName.isNotEmpty)
-            ExpansionTile(
-              title: Text('Opciones · ${StatusFilter.label(model.filter)}'),
+          if (hasOutput && !contextChanging) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (model.activeName.isNotEmpty || model.nameSearchActive)
-                  TextFormField(
-                    key: ValueKey('active-name-${model.surfaceRevision}'),
-                    initialValue: model.activeName,
-                    focusNode: nameFocus,
-                    decoration: const InputDecoration(
-                      labelText: 'Nombre activo',
-                    ),
-                    onChanged: (value) => ref
-                        .read(
-                          copilotControllerProvider(
-                            widget.profileId,
-                            routeId: widget.routeId,
-                          ).notifier,
-                        )
-                        .setActiveName(value),
+                if (_submittedQuery != null &&
+                    input.text.trim() != _submittedQuery)
+                  Text(
+                    'Respuesta anterior',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                if (!model.comparisonMode)
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('filter-${model.filter}'),
-                    initialValue: model.filter,
-                    decoration: const InputDecoration(labelText: 'Estado'),
-                    items: const [
-                      DropdownMenuItem(value: '', child: Text('Todos')),
-                      DropdownMenuItem(value: 'alive', child: Text('Con vida')),
-                      DropdownMenuItem(value: 'dead', child: Text('Fallecido')),
-                      DropdownMenuItem(
-                        value: 'unknown',
-                        child: Text('Desconocido'),
-                      ),
-                    ],
-                    onChanged: (v) => ref
-                        .read(
-                          copilotControllerProvider(
-                            widget.profileId,
-                            routeId: widget.routeId,
-                          ).notifier,
-                        )
-                        .setFilter(v ?? ''),
-                  ),
+                TextButton.icon(
+                  onPressed: _clearResults,
+                  icon: const Icon(Icons.close),
+                  label: const Text('Limpiar resultados'),
+                ),
               ],
             ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ActionChip(
-                label: const Text('Buscar en mi archivo'),
-                onPressed: () {
-                  ref
-                      .read(
-                        copilotControllerProvider(
-                          widget.profileId,
-                          routeId: widget.routeId,
-                        ).notifier,
-                      )
-                      .submit('archivo', widget.characters);
-                },
-              ),
-              ActionChip(
-                label: const Text('Comparar personajes'),
-                onPressed: () {
-                  if (input.text.trim().isEmpty) {
-                    input.text = 'compara Rick Sanchez y Morty Smith';
-                    queryFocus.requestFocus();
-                    input.selection = TextSelection.collapsed(
-                      offset: input.text.length,
-                    );
-                  } else {
-                    setState(() => showComparisonExample = true);
-                  }
-                },
-              ),
-              ActionChip(
-                label: const Text('Ver qué tengo sin conexión'),
-                onPressed: () {
-                  ref
-                      .read(
-                        copilotControllerProvider(
-                          widget.profileId,
-                          routeId: widget.routeId,
-                        ).notifier,
-                      )
-                      .submit('preparación', widget.characters);
-                },
-              ),
-            ],
-          ),
-          if (showComparisonExample)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ActionChip(
-                label: const Text('Comparar Rick Sanchez y Morty Smith'),
-                onPressed: () {
-                  ref
-                      .read(
-                        copilotControllerProvider(
-                          widget.profileId,
-                          routeId: widget.routeId,
-                        ).notifier,
-                      )
-                      .submit(
-                        'compara Rick Sanchez y Morty Smith',
-                        widget.characters,
-                      );
-                  setState(() => showComparisonExample = false);
-                },
+          ],
+          if (!model.loading && model.nameSearchActive && hasOutput)
+            Theme(
+              data: Theme.of(context)
+                  .copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                title: Text(
+                  'Refinar búsqueda · ${StatusFilter.label(model.filter)}',
+                ),
+                children: [
+                  if (model.activeName.isNotEmpty || model.nameSearchActive)
+                    TextFormField(
+                      key: ValueKey('active-name-${model.surfaceRevision}'),
+                      initialValue: model.activeName,
+                      focusNode: nameFocus,
+                      onTapOutside: (_) =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre del personaje',
+                      ),
+                      onChanged: (value) => ref
+                          .read(
+                            copilotControllerProvider(
+                              widget.profileId,
+                              routeId: widget.routeId,
+                            ).notifier,
+                          )
+                          .setActiveName(value),
+                    ),
+                  if (!model.comparisonMode)
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('filter-${model.filter}'),
+                      initialValue: model.filter,
+                      decoration: const InputDecoration(labelText: 'Estado'),
+                      items: const [
+                        DropdownMenuItem(value: '', child: Text('Todos')),
+                        DropdownMenuItem(
+                          value: 'alive',
+                          child: Text('Con vida'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'dead',
+                          child: Text('Fallecido'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'unknown',
+                          child: Text('Desconocido'),
+                        ),
+                      ],
+                      onChanged: (v) => ref
+                          .read(
+                            copilotControllerProvider(
+                              widget.profileId,
+                              routeId: widget.routeId,
+                            ).notifier,
+                          )
+                          .setFilter(v ?? ''),
+                    ),
+                ],
               ),
             ),
-          IntelligenceSettings(profileId: widget.profileId),
-          if (!contextRemoved && widget.contextLabel != null)
+          if (!contextRemoved &&
+              widget.contextLabel != null &&
+              (widget.subject != null || widget.explorer != null))
             Align(
               alignment: Alignment.centerLeft,
               child: InputChip(
@@ -489,117 +682,65 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                 },
               ),
             ),
-          if (!contextRemoved && widget.explorer != null) ...[
-            Text(
-              'Búsqueda: ${widget.explorer!.query.trim().isEmpty ? 'Todos los nombres' : widget.explorer!.query} · Estado: ${StatusFilter.label(widget.explorer!.status)}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ActionChip(
-                label: const Text('Ver resultados de esta búsqueda'),
-                onPressed: () => ref
-                    .read(
-                      copilotControllerProvider(
-                        widget.profileId,
-                        routeId: widget.routeId,
-                      ).notifier,
-                    )
-                    .showExplorerResults(
-                      widget.explorer!.results,
-                      ready: widget.explorer!.ready,
-                    ),
-              ),
-            ),
-          ],
-          if (!contextRemoved && widget.subject != null) ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ActionChip(
-                label: const Text('¿En qué episodios aparece?'),
-                onPressed: () {
-                  final subject = widget.resolveSubject == null
-                      ? widget.subject
-                      : widget.resolveSubject!();
-                  if (subject == null) return;
-                  ref
-                      .read(
-                        copilotControllerProvider(
-                          widget.profileId,
-                          routeId: widget.routeId,
-                        ).notifier,
-                      )
-                      .subjectEpisodes(subject, widget.subjectSource);
-                },
-              ),
-            ),
-            Card(
-              child: Column(
-                children: [
-                  ListTile(
-                    title: Text(widget.subject!.name),
-                    subtitle: Text(
-                      'Ficha seleccionada · ${widget.subjectSource.label}',
-                    ),
+          if (model.loading)
+            Semantics(
+              liveRegion: true,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
                   ),
-                  OverflowBar(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TextButton(
-                        onPressed: () {
-                          if (widget.resolveSubject != null &&
-                              widget.resolveSubject!() == null) {
-                            return;
-                          }
-                          setState(() => showSubjectFacts = !showSubjectFacts);
-                        },
-                        child: Text(
-                          showSubjectFacts
-                              ? 'Ocultar datos'
-                              : 'Consultar datos',
-                        ),
+                      Text(
+                        model.message == 'Escribe un nombre para buscar en tus expedientes.'
+                            ? 'Consultando…'
+                            : displayMessage,
                       ),
                       TextButton(
-                        onPressed: () => _openResult(
-                          widget.subject!,
-                          open: widget.onOpenSubject,
-                        ),
-                        child: const Text('Abrir ficha'),
+                        onPressed: () => ref
+                            .read(
+                              copilotControllerProvider(
+                                widget.profileId,
+                                routeId: widget.routeId,
+                              ).notifier,
+                            )
+                            .cancel(),
+                        child: const Text('Cancelar consulta'),
                       ),
                     ],
                   ),
-                  if (showSubjectFacts)
-                    ListTile(
-                      title: Text(
-                        '${displayStatus(widget.subject!.status)} · ${displaySpecies(widget.subject!.species)}',
-                      ),
-                      subtitle: Text(
-                        'Origen: ${displayCatalogName(widget.subject!.origin)}\nUbicación: ${displayCatalogName(widget.subject!.location)}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ${widget.subjectSource.label}',
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
-          ],
-          if (model.loading)
-            TextButton(
-              onPressed: () => ref
-                  .read(
-                    copilotControllerProvider(
-                      widget.profileId,
-                      routeId: widget.routeId,
-                    ).notifier,
-                  )
-                  .cancel(),
-              child: const Text('Cancelar consulta'),
+          const SizedBox(height: 12),
+          if (!contextChanging && assistantExplanation != null)
+            Semantics(
+              liveRegion: true,
+              child: Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.auto_awesome_outlined, size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(assistantExplanation)),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          const SizedBox(height: 20),
-          if (model.message !=
+          if (!model.loading &&
+              model.message !=
                   'Escribe un nombre para buscar en tus expedientes.' &&
               (contextChanging ||
                   matches == null ||
                   (matches.isEmpty && summary == null)))
-            Text(displayMessage),
+            Semantics(liveRegion: true, child: Text(displayMessage)),
           if (!contextChanging &&
               model.comparisonFirst != null &&
               model.comparisonSecond != null) ...[
@@ -616,79 +757,290 @@ class _CopilotScreenState extends ConsumerState<CopilotScreen>
                           )
                           .toList();
                   final chosen = first ? model.firstChoice : model.secondChoice;
-                  return DropdownButtonFormField<int>(
-                    key: ValueKey('comparison-${model.surfaceRevision}-$first'),
-                    initialValue: candidates.any((c) => c.id == chosen)
-                        ? chosen
-                        : null,
-                    decoration: InputDecoration(
-                      labelText: first
-                          ? 'Primer personaje'
-                          : 'Segundo personaje',
-                    ),
-                    items: [
-                      for (final c in candidates)
-                        DropdownMenuItem(
-                          value: c.id,
-                          child: Text(
-                            '${c.name} · ${displayStatus(c.status)} · #${c.id}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                  final names = candidates.map((c) => c.name).toSet();
+                  final groupLabel = names.length == 1
+                      ? names.single
+                      : first
+                      ? 'Primer personaje'
+                      : 'Segundo personaje';
+                  if (candidates.length == 1 &&
+                      chosen == candidates.single.id) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(groupLabel),
+                        subtitle: Text(
+                          _comparisonLabel(candidates.single, candidates),
                         ),
-                    ],
-                    onChanged: candidates.isEmpty
-                        ? null
-                        : (id) {
-                            if (id != null) {
-                              ref
-                                  .read(
-                                    copilotControllerProvider(
-                                      widget.profileId,
-                                      routeId: widget.routeId,
-                                    ).notifier,
-                                  )
-                                  .chooseComparison(first: first, id: id);
-                            }
-                          },
+                        leading: const Icon(Icons.check_circle_outline),
+                      ),
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Elige una ficha de $groupLabel',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<int>(
+                          key: ValueKey(
+                            'comparison-${model.surfaceRevision}-$first',
+                          ),
+                          isExpanded: true,
+                          itemHeight: null,
+                          selectedItemBuilder: (context) => [
+                            for (final c in candidates)
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  _shortComparisonLabel(c, candidates),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          initialValue: candidates.any((c) => c.id == chosen)
+                              ? chosen
+                              : null,
+                          decoration: const InputDecoration(
+                            hintText: 'Selecciona una ficha',
+                          ),
+                          items: [
+                            for (final c in candidates)
+                              DropdownMenuItem(
+                                value: c.id,
+                                child: Text(_comparisonLabel(c, candidates)),
+                              ),
+                          ],
+                          onChanged: candidates.isEmpty
+                              ? null
+                              : (id) {
+                                  if (id != null) {
+                                    ref
+                                        .read(
+                                          copilotControllerProvider(
+                                            widget.profileId,
+                                            routeId: widget.routeId,
+                                          ).notifier,
+                                        )
+                                        .chooseComparison(first: first, id: id);
+                                  }
+                                },
+                        ),
+                      ],
+                    ),
                   );
                 },
               ),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: () => ref
-                  .read(
-                    copilotControllerProvider(
-                      widget.profileId,
-                      routeId: widget.routeId,
-                    ).notifier,
-                  )
-                  .compareChoices(widget.characters),
+              onPressed:
+                  model.firstChoice == null ||
+                      model.secondChoice == null ||
+                      model.firstChoice == model.secondChoice ||
+                      !(model.comparisonFirst?.any(
+                            (c) =>
+                                c.id == model.firstChoice &&
+                                (model.comparisonPublic ||
+                                    currentIds.contains(c.id)),
+                          ) ??
+                          false) ||
+                      !(model.comparisonSecond?.any(
+                            (c) =>
+                                c.id == model.secondChoice &&
+                                (model.comparisonPublic ||
+                                    currentIds.contains(c.id)),
+                          ) ??
+                          false)
+                  ? null
+                  : () => ref
+                        .read(
+                          copilotControllerProvider(
+                            widget.profileId,
+                            routeId: widget.routeId,
+                          ).notifier,
+                        )
+                        .compareChoices(widget.characters),
               child: const Text('Comparar seleccionados'),
             ),
           ],
           if (!contextChanging &&
               matches != null &&
               (matches.isNotEmpty || summary != null))
-            LocalResultSurface(
-              summary: summary,
-              source: displayMessage,
-              key: ValueKey(
-                '${model.surfaceRevision}-$displayMessage-$summary-${matches.map((c) => '${c.id}:${c.name}:${c.status}:${c.species}').join(',')}',
+            model.comparisonResult && matches.length == 2
+                ? _ComparisonResult(
+                    characters: matches,
+                    source: displayMessage,
+                    onOpen: (character) {
+                      final current = model.publicResults
+                          ? model.matches
+                                ?.where((c) => c.id == character.id)
+                                .firstOrNull
+                          : widget.characters
+                                .where((c) => c.id == character.id)
+                                .firstOrNull;
+                      if (current != null) _openResult(current);
+                    },
+                  )
+                : Semantics(
+                    liveRegion: true,
+                    child: LocalResultSurface(
+                      summary: summary,
+                      source: displayMessage,
+                      key: ValueKey(
+                        '${model.surfaceRevision}-$displayMessage-$summary-${matches.map((c) => '${c.id}:${c.name}:${c.status}:${c.species}').join(',')}',
+                      ),
+                      characters: matches,
+                      onOpen: (character) {
+                        final current = model.publicResults
+                            ? model.matches
+                                  ?.where((c) => c.id == character.id)
+                                  .firstOrNull
+                            : widget.characters
+                                  .where((c) => c.id == character.id)
+                                  .firstOrNull;
+                        if (current != null) _openResult(current);
+                      },
+                    ),
+                  ),
+          if (!contextRemoved &&
+              (widget.explorer != null || widget.subject != null))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!contextRemoved && widget.explorer != null) ...[
+                    if (widget.explorer!.query.trim().isNotEmpty ||
+                        widget.explorer!.status.isNotEmpty)
+                      Text(
+                        [
+                          if (widget.explorer!.query.trim().isNotEmpty)
+                            'Búsqueda: ${widget.explorer!.query}',
+                          if (widget.explorer!.status.isNotEmpty)
+                            'Estado: ${StatusFilter.label(widget.explorer!.status)}',
+                        ].join(' · '),
+                      ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        label: const Text('Ver resultados de esta búsqueda'),
+                        onPressed: () {
+                          input.text = 'Resultados de Explorar';
+                          search();
+                        },
+                      ),
+                    ),
+                  ],
+                  if (!contextRemoved && widget.subject != null) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        label: const Text('¿En qué episodios aparece?'),
+                        onPressed: () {
+                          final subject = widget.resolveSubject == null
+                              ? widget.subject
+                              : widget.resolveSubject!();
+                          if (subject == null) return;
+                          input.text = '¿En qué episodios aparece?';
+                          _submittedQuery = input.text;
+                          ref
+                              .read(
+                                copilotControllerProvider(
+                                  widget.profileId,
+                                  routeId: widget.routeId,
+                                ).notifier,
+                              )
+                              .subjectEpisodes(subject, widget.subjectSource);
+                        },
+                      ),
+                    ),
+                    Card(
+                      child: Column(
+                        children: [
+                          ListTile(
+                            title: Text(widget.subject!.name),
+                            subtitle: Text(
+                              'Ficha seleccionada · ${widget.subjectSource.label}',
+                            ),
+                          ),
+                          OverflowBar(
+                            children: [
+                              TextButton(
+                                onPressed: () {
+                                  if (widget.resolveSubject != null &&
+                                      widget.resolveSubject!() == null) {
+                                    return;
+                                  }
+                                  setState(
+                                    () => showSubjectFacts = !showSubjectFacts,
+                                  );
+                                },
+                                child: Text(
+                                  showSubjectFacts
+                                      ? 'Ocultar datos'
+                                      : 'Consultar datos',
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => _openResult(
+                                  widget.subject!,
+                                  open: widget.onOpenSubject,
+                                ),
+                                child: const Text('Abrir ficha'),
+                              ),
+                            ],
+                          ),
+                          if (showSubjectFacts)
+                            ListTile(
+                              title: Text(
+                                '${displayStatus(widget.subject!.status)} · ${displaySpecies(widget.subject!.species)}',
+                              ),
+                              subtitle: Text(
+                                'Origen: ${displayCatalogName(widget.subject!.origin)}\nUbicación: ${displayCatalogName(widget.subject!.location)}\nEpisodios: ${widget.subject!.episodes.length}\nFuente: ${widget.subjectSource.label}',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              characters: matches,
-              onOpen: (character) {
-                final current = model.publicResults
-                    ? model.matches
-                          ?.where((c) => c.id == character.id)
-                          .firstOrNull
-                    : widget.characters
-                          .where((c) => c.id == character.id)
-                          .firstOrNull;
-                if (current != null) {
-                  _openResult(current);
-                }
-              },
             ),
+          if (!hasOutput) ...[
+            const SizedBox(height: 24),
+            Text(
+              'Prueba una consulta',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _ideaAction(
+                  'Ver mi archivo',
+                  'Mis expedientes',
+                  Icons.bookmark_outline,
+                ),
+                _ideaAction(
+                  'Comparar a Rick y Morty',
+                  'Compara Rick Sanchez y Morty Smith',
+                  Icons.compare_arrows,
+                ),
+                _ideaAction(
+                  'Disponible sin conexión',
+                  'Qué tengo disponible sin conexión',
+                  Icons.offline_bolt_outlined,
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

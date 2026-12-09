@@ -5,16 +5,43 @@ import '../../domain/entities/intelligence_preferences.dart';
 import '../providers/intelligence_settings_provider.dart';
 import '../providers/local_model_status_provider.dart';
 
-class IntelligenceSettings extends ConsumerWidget {
-  const IntelligenceSettings({super.key, required this.profileId});
+class IntelligenceSettings extends ConsumerStatefulWidget {
+  const IntelligenceSettings({
+    super.key,
+    required this.profileId,
+    this.compact = false,
+  });
   final int profileId;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<IntelligenceSettings> createState() =>
+      _IntelligenceSettingsState();
+}
+
+class _IntelligenceSettingsState extends ConsumerState<IntelligenceSettings> {
+  IntelligencePreferences? _lastCommitted;
+
+  @override
+  void didUpdateWidget(IntelligenceSettings oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profileId != widget.profileId) _lastCommitted = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profileId = widget.profileId;
+    final compact = widget.compact;
     final settings = ref.watch(intelligenceSettingsProvider(profileId));
+    if (!settings.isLoading && !settings.hasError && settings.value != null) {
+      _lastCommitted = settings.value;
+    }
+    final visibleSettings = settings.isLoading && _lastCommitted != null
+        ? AsyncData(_lastCommitted!)
+        : settings;
     final status = ref.watch(localModelStatusProvider).value;
     final incompatible = _incompatible(status);
-    return settings.when(
+    return visibleSettings.when(
       skipLoadingOnRefresh: false,
       skipLoadingOnReload: false,
       skipError: false,
@@ -32,6 +59,9 @@ class IntelligenceSettings extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
+            dense: compact,
+            contentPadding: compact ? EdgeInsets.zero : null,
+            visualDensity: compact ? VisualDensity.compact : null,
             title: const Text('Cómo responde Astrolabio'),
             subtitle: Text(
               value.mode == IntelligenceMode.local && status == null
@@ -52,9 +82,10 @@ class IntelligenceSettings extends ConsumerWidget {
                   final currentState = ref.watch(
                     intelligenceSettingsProvider(profileId),
                   );
-                  final current =
-                      currentState.hasError || currentState.isLoading
+                  final current = currentState.hasError
                       ? null
+                      : currentState.isLoading
+                      ? _lastCommitted
                       : currentState.value;
                   final status = ref.watch(localModelStatusProvider).value;
                   final incompatible = _incompatible(status);
@@ -71,11 +102,6 @@ class IntelligenceSettings extends ConsumerWidget {
                           ref
                               .read(localModelStatusProvider.notifier)
                               .preparing);
-                  if (currentState.isLoading) {
-                    return const SafeArea(
-                      child: ListTile(title: Text('Guardando preferencias…')),
-                    );
-                  }
                   if (current == null) {
                     return SafeArea(
                       child: ListTile(
@@ -106,6 +132,16 @@ class IntelligenceSettings extends ConsumerWidget {
                               'Cómo responde Astrolabio',
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
+                            Visibility(
+                              visible: currentState.isLoading,
+                              maintainSize: true,
+                              maintainAnimation: true,
+                              maintainState: true,
+                              child: Semantics(
+                                liveRegion: true,
+                                child: const Text('Guardando preferencias…'),
+                              ),
+                            ),
                             for (final mode in [
                               IntelligenceMode.local,
                               IntelligenceMode.cloud,
@@ -131,20 +167,22 @@ class IntelligenceSettings extends ConsumerWidget {
                                                       IntelligenceMode.rules))
                                           ? const Icon(Icons.check)
                                           : null,
-                                      onTap: () => ref
-                                          .read(
-                                            intelligenceSettingsProvider(
-                                              profileId,
-                                            ).notifier,
-                                          )
-                                          .savePreferences(
-                                            IntelligencePreferences(
-                                              mode: mode,
-                                              cloudConsent:
-                                                  mode ==
-                                                  IntelligenceMode.cloud,
-                                            ),
-                                          ),
+                                      onTap: currentState.isLoading
+                                          ? null
+                                          : () => ref
+                                                .read(
+                                                  intelligenceSettingsProvider(
+                                                    profileId,
+                                                  ).notifier,
+                                                )
+                                                .savePreferences(
+                                                  IntelligencePreferences(
+                                                    mode: mode,
+                                                    cloudConsent:
+                                                        mode ==
+                                                        IntelligenceMode.cloud,
+                                                  ),
+                                                ),
                                     ),
                                   ),
                                 ),

@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>VerseKit usa tu ubicación actual para registrar el hallazgo.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>VerseKit usa la cámara para fotografiar el hallazgo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>VerseKit permite elegir una foto como evidencia del hallazgo.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

@@ -47,6 +47,20 @@ class ManySaved extends fakes.FakeLocal {
   ]);
 }
 
+class DatedSaved extends fakes.FakeLocal {
+  @override
+  Future<Either<Failure, List<Dossier>>> dossiers(int profile) async => Right([
+    Dossier(
+      character: fakes.character.copyWith(id: 1, name: 'Anterior'),
+      savedAt: '2026-01-01T00:00:00Z',
+    ),
+    Dossier(
+      character: fakes.character.copyWith(id: 2, name: 'Reciente'),
+      savedAt: '2026-12-01T00:00:00Z',
+    ),
+  ]);
+}
+
 class StatusLocal extends intelligence.FakeLocal {
   StatusLocal(this.result);
   final String result;
@@ -279,9 +293,14 @@ void main() {
       verseKitTheme.colorScheme.primary,
     );
     expect(legacy.Theme.of(context).brightness, Brightness.dark);
-    expect(find.byType(legacy.Card), findsNWidgets(3));
+    expect(find.byType(legacy.Card), findsNWidgets(2));
     expect(find.text('Morty Smith'), findsOneWidget);
-    await tester.tap(find.text('Abrir ficha de Rick Sanchez'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(legacy.Card).first,
+        matching: find.text('Rick Sanchez'),
+      ),
+    );
     expect(opened, intelligence.rick.id);
   });
 
@@ -318,6 +337,139 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.value.mode, IntelligenceMode.rules);
     expect(repository.value.cloudConsent, isFalse);
+  });
+
+  testWidgets('archive displays newest saved dossiers first', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith((ref) async => DatedSaved()),
+        catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ArchiveScreen(onOpen: (_) {}, onExplore: () {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Reciente')).dy,
+      lessThan(tester.getTopLeft(find.text('Anterior')).dy),
+    );
+    expect(find.byTooltip('Ordenar por'), findsNothing);
+  });
+
+  testWidgets('search keyboard dismisses outside without changing the query', (
+    tester,
+  ) async {
+    final first = TextEditingController();
+    final second = TextEditingController();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              ResearchSearchField(
+                controller: first,
+                label: 'Primero',
+                onChanged: (_) {},
+              ),
+              ResearchSearchField(
+                controller: second,
+                label: 'Segundo',
+                onChanged: (_) {},
+              ),
+              TextButton(onPressed: () => taps++, child: const Text('Acción')),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(TextField).first);
+    await tester.enterText(find.byType(TextField).first, 'Rick');
+    await tester.tap(find.byType(TextField).last);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(first.text, 'Rick');
+    await tester.tap(find.text('Acción'));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(first.text, 'Rick');
+    expect(taps, 1);
+  });
+
+  testWidgets('mode sheet remains stable while a preference is saved', (
+    tester,
+  ) async {
+    final repository = DelayedPreferenceLocal()
+      ..value = const IntelligencePreferences(mode: IntelligenceMode.rules);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => repository),
+          localComposerProvider.overrideWith((ref) => StatusLocal('available')),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const Scaffold(
+            body: ui_settings.IntelligenceSettings(profileId: 1),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cómo responde Astrolabio'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    final cloud = find.descendant(of: sheet, matching: find.text('En la nube'));
+    final row = find.ancestor(of: cloud, matching: find.byType(ListTile));
+    final before = tester.getRect(row);
+    await tester.tap(cloud);
+    await tester.pump();
+    expect(find.text('Guardando preferencias…'), findsOneWidget);
+    expect(tester.getRect(row), before);
+    expect(
+      find.descendant(of: sheet, matching: find.byType(ListTile)),
+      findsNWidgets(3),
+    );
+    repository.firstWrite.complete();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(row), before);
+    expect(repository.value.mode, IntelligenceMode.cloud);
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('En el dispositivo')),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.value.mode, IntelligenceMode.local);
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('Respuestas básicas')),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.value.mode, IntelligenceMode.rules);
+    Navigator.of(tester.element(sheet)).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cómo responde Astrolabio'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('supported local picker contains only choices and selection', (
@@ -470,46 +622,56 @@ void main() {
     expect(find.text('En el dispositivo'), findsNothing);
   });
 
-  testWidgets(
-    'comparison example executes without replacing an existing draft',
-    (tester) async {
-      final container = ProviderContainer(
-        overrides: [
-          localRepositoryProvider.overrideWith(
-            (ref) async => intelligence.PreferenceLocal(),
-          ),
-          knownOfflineProvider.overrideWithValue(() async => true),
-        ],
-      );
-      addTearDown(container.dispose);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            home: Scaffold(
-              body: CopilotScreen(
-                profileId: 1,
-                characters: const [intelligence.rick, intelligence.morty],
-                onOpen: (_) {},
-              ),
+  testWidgets('comparison suggestion displays the query it executes', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        localRepositoryProvider.overrideWith(
+          (ref) async => intelligence.PreferenceLocal(),
+        ),
+        knownOfflineProvider.overrideWithValue(() async => true),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: CopilotScreen(
+              profileId: 1,
+              characters: const [intelligence.rick, intelligence.morty],
+              onOpen: (_) {},
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      final field = find.widgetWithText(TextField, 'Consulta de investigación');
-      await tester.enterText(field, 'mi borrador');
-      await tester.tap(find.text('Comparar personajes'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Comparar Rick Sanchez y Morty Smith'));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(field).controller!.text, 'mi borrador');
-      expect(
-        container.read(copilotControllerProvider(1)).summary,
-        contains('Morty'),
-      );
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Consulta de investigación');
+    await tester.enterText(field, 'mi borrador');
+    await tester.ensureVisible(find.text('Comparar a Rick y Morty'));
+    await tester.tap(find.text('Comparar a Rick y Morty'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'Compara Rick Sanchez y Morty Smith',
+    );
+    expect(
+      container.read(copilotControllerProvider(1)).summary,
+      contains('Morty'),
+    );
+    expect(find.widgetWithText(TextButton, 'Rick Sanchez'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Morty Smith'), findsOneWidget);
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.enterText(field, 'zzxxyyzz');
+    expect(tester.widget<TextField>(field).controller!.text, 'zzxxyyzz');
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar consulta'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No hay coincidencias'), findsOneWidget);
+  });
 
   testWidgets('busy route cannot cancel a different route owner', (
     tester,
@@ -918,7 +1080,7 @@ void main() {
       expect(cloud.publicCalls, 2);
     },
   );
-  testWidgets('download survives leaving and returning to Copilot', (
+  testWidgets('download survives navigation between Profile and Copilot', (
     tester,
   ) async {
     final local = intelligence.DownloadingLocal();
@@ -940,12 +1102,12 @@ void main() {
       child: MaterialApp(
         home: Scaffold(
           body: show
-              ? CopilotScreen(
+              ? const ui_settings.IntelligenceSettings(profileId: 1)
+              : CopilotScreen(
                   profileId: 1,
                   characters: const [],
                   onOpen: (_) {},
-                )
-              : const Text('Otra pestaña'),
+                ),
         ),
       ),
     );
@@ -1021,10 +1183,10 @@ void main() {
       const [intelligence.rick],
     );
     await tester.pump();
-    await tester.ensureVisible(find.textContaining('Opciones ·'));
-    await tester.tap(find.textContaining('Opciones ·'));
+    await tester.ensureVisible(find.textContaining('Refinar búsqueda ·'));
+    await tester.tap(find.textContaining('Refinar búsqueda ·'));
     await tester.pumpAndSettle();
-    final editor = find.widgetWithText(TextFormField, 'Nombre activo');
+    final editor = find.widgetWithText(TextFormField, 'Nombre del personaje');
     expect(editor, findsOneWidget);
     await tester.enterText(editor, '');
     await tester.pump();

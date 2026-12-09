@@ -11,8 +11,9 @@ class CompositionInput {
 
   static CompositionInput? fromPublic(
     String intent,
-    List<Character> characters,
-  ) {
+    List<Character> characters, {
+    bool statusQuestion = false,
+  }) {
     if ((intent != 'search' && intent != 'compare') ||
         characters.isEmpty ||
         characters.length > 20) {
@@ -34,6 +35,8 @@ class CompositionInput {
     }
     final question = intent == 'compare'
         ? 'Compara a ${facts[0]['name']} y ${facts[1]['name']} del catálogo público.'
+        : statusQuestion
+        ? 'Explica brevemente el estado confirmado de ${facts[0]['name']} en el catálogo público.'
         : 'Busca personajes del catálogo público como ${facts[0]['name']}.';
     return CompositionInput._(intent, question, facts, characters.length);
   }

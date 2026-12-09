@@ -11,14 +11,25 @@ class SearchCatalog {
   Future<Either<Failure, CatalogPage>> execute(
     String query,
     String status,
-    int page,
-  ) => repository.search(query, status, page);
+    int page, {
+    Future<void>? abort,
+  }) => repository is AbortableCatalogRepository
+      ? (repository as AbortableCatalogRepository).searchAbortable(
+          query,
+          status,
+          page,
+          abort,
+        )
+      : repository.search(query, status, page);
 }
 
 class GetCharacter {
   const GetCharacter(this.repository);
   final CatalogRepository repository;
-  Future<Either<Failure, Character>> execute(int id) => repository.get(id);
+  Future<Either<Failure, Character>> execute(int id, {Future<void>? abort}) =>
+      repository is AbortableCatalogRepository
+      ? (repository as AbortableCatalogRepository).getAbortable(id, abort)
+      : repository.get(id);
 }
 
 class GetActiveProfile {

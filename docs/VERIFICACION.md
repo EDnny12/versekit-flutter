@@ -2,6 +2,35 @@
 
 Los criterios corresponden al [PRD](VerseKit/PRD_VerseKit_v3.md). La evidencia se registra por estado del código y por tipo de prueba. El emulador confirma instalación y comportamiento de Android. La prueba sintética de iOS confirma integración y navegación. La ejecución en hardware apto y la inferencia real tienen verificaciones propias.
 
+
+## Verificación de la versión actual
+
+El APK más reciente `build/VerseKit.apk` se seleccionó para la entrega. La revisión independiente dejó pendiente una corrección de Astrolabio: al pasar de una respuesta con explicación a resultados de Explorar, un resumen de ficha o episodios, puede conservarse el texto anterior. Ese problema sigue en construcción. La compilación aprobada previamente `build/VerseKit-verificado.apk` (SHA-256 `dbf1d941ebcd3f9a99c6521cbdd11be2a0e59ea19c1af93cfaed8056975f4941`) se conserva como referencia histórica. El APK seleccionado incluye la implementación contextual, pero se compiló sin configuración Firebase y no tiene Gemini en vivo habilitado. La inferencia conectada y la inferencia en hardware compatible siguen sin verificarse.
+
+La compilación Android release de VerseKit 1.0.0+1 se generó el 9 de diciembre de 2026 con `flutter build apk --release`. El archivo `build/VerseKit.apk` tiene 72 475 820 bytes y SHA-256 `93f42b23ef9b7c5fdbe06d4152e494be2dc37b028b67ffd20c1ae86c48a81b83`. Contiene arm64-v8a, armeabi-v7a y x86_64, con mínimo Android 8/API 26 y destino API 36. La firma de demostración se verificó con esquema v2. El SHA-256 del certificado es `8612f3539e13557de64845739972fd0fa08377d4d65c2b79797ef1ef696f5c76`. Se instaló y abrió en Android 16/API 36.
+
+En Android 16/API 36 se instaló y abrió una compilación anterior del mismo ciclo, se ingresó con un investigador sintético y se comprobó que tocar fuera del campo de celular y del código cierra el teclado sin perder el texto. El catálogo mostró personajes. También se comprobaron ubicación desactivada, permiso denegado y ubicación simulada concedida, con las coordenadas mostradas en pantalla. Se capturó una foto con cámara, se canceló una selección de galería conservando la evidencia y se guardó otra imagen sintética. Tras instalar una compilación posterior se abrieron el expediente y el hallazgo en modo avión con la foto y coordenadas originales. Un segundo investigador no vio esos hallazgos. En el simulador iOS 27.2, con el código actual, pasaron las dos pruebas de navegación adaptativa, incluyendo conservación del desplazamiento y acceso a Astrolabio desde Explorar. El caso nativo de SQLite en iOS pasó con datos sintéticos.
+
+El 9 de diciembre de 2026, la puerta local `scripts/check.sh --base d4265d78a7cc3d1a4613a937bb3a0932ef5c461d all` pasó formato, análisis estático y 465 pruebas. Incluye la lectura accesible de ubicación y fecha, la conservación del último punto válido tras fallos, el orden de Archivo por fecha y gestos de actualización y paginación con impulso para iOS y Android. La estabilidad del selector se comprobó también con texto al 200 %. Una revalidación posterior de `./scripts/check.sh --base HEAD flutter` volvió a pasar análisis y 465 pruebas. Formato revisó 67 archivos Dart sin cambios requeridos.
+
+Las pruebas de Astrolabio comprueban la consulta mostrada al ejecutar una sugerencia, la preferencia por nombres exactos, la aclaración cuando hay varias fichas, la selección automática de la única ficha resuelta y el rechazo de una comparación de una ficha consigo misma. La comparación presenta los atributos de las dos fichas y conserva sus acciones. Las pruebas también cubren búsqueda local, descarte de resultados obsoletos, teclado y texto ampliado. Reenviar los resultados de Explorar conserva su fuente y personajes. Las acciones de las comparaciones distinguen y abren cada variante de nombre compartido.
+
+En este corte, `flutter test test/astro_results_test.dart test/intelligence_routing_test.dart` pasó con 50 pruebas. Las pruebas nuevas verifican que la proyección de consultas públicas mantenga su frase y su límite explícitos, que `statusInsight` solo acepte valores declarados, que la aplicación rechace una interpretación incongruente con el estado registrado y que la entrada de composición contenga solo el nombre y el estado saneados. `./scripts/check.sh --base HEAD all` pasó formato, análisis estático y 465 pruebas. Dos comprobaciones complementarias del controlador con un proveedor simulado confirmaron que las fichas se publican antes de la explicación, que la composición recibe solo los nombres y estados públicos seleccionados y que limpiar descarta una respuesta tardía. La ejecución con Firebase conectado queda pendiente de un entorno de verificación configurado.
+
+La compilación, el simulador y los emuladores no acreditan el comportamiento de cámara física, GPS físico, inferencia nativa o Firebase conectado. Las pruebas y los límites de esas capacidades se detallan en las secciones siguientes.
+
+## Catálogo, expedientes y hallazgos
+
+El [documento de alcance funcional](VerseKit/Reto_Tecnico_Flutter_Exploradores_del_Multiverso_Integral.pdf) recoge los requisitos de catálogo, expedientes y hallazgos.
+
+| Entorno | Evidencia |
+| --- | --- |
+| Flutter | `./scripts/check.sh --base d4265d7 all` pasó formato, análisis y 223 pruebas. La suite cubre migración SQLite, aislamiento, persistencia de fotos y coordenadas, fallo de almacenamiento, paginación y revocación de ubicación durante la selección. Las pruebas de navegación cubren el acceso a hallazgos desde Archivo y desde la ficha. En iOS verifican los controles Liquid Glass a 320 puntos con texto al 200 % y el acceso a la última fila y al reintento con transparencia normal y reducida. |
+| Android API 36 | En compilaciones de depuración se abrieron fichas reales de personaje, episodio y ubicación. En el Pixel simulado se denegó y concedió ubicación, se obtuvo una coordenada mediante el proveedor del sistema y se guardó una foto de la galería. El hallazgo y la imagen reaparecieron tras reiniciar en modo avión con Wi-Fi apagado. En el corte con el ajuste de revocación durante la selección, se tomó y guardó otra foto con la cámara virtual y se comprobó que un segundo perfil sintético tuviera sus hallazgos vacíos. El manifiesto compilado declara ubicación aproximada y precisa para este recorrido, sin permisos de cámara, almacenamiento ni ubicación en segundo plano. |
+| iPhone 17 simulado | Compilación para simulador con `BYPASS_PERMISSION_LOCATION_ALWAYS=1`. En el recorrido manual se abrió un episodio, se eligió un JPEG de prueba, se concedió ubicación en uso y se guardó y reabrió el hallazgo con su foto. El objeto compilado de Geolocator contiene la solicitud de ubicación en uso. |
+
+Las coordenadas de estas pruebas corresponden a ubicaciones de simulación. La recuperación Android intenta asociar la foto interrumpida con el perfil y personaje originales; una respuesta vacía es ambigua y conserva temporalmente la operación pendiente. Esta recuperación no se ha validado con muerte real del proceso. Los detalles y límites actuales constan en [la revisión integral](engineering/revision-integral-2026-12-06.md). La inferencia en hardware, la cámara de iOS y la selección de HEIC quedan pendientes de comprobar en dispositivos físicos.
+
 ## Pulido de Atlas, Perfil y Astrolabio
 
 | Prueba | Resultado |
@@ -127,7 +156,7 @@ La columna de evidencia distingue pruebas automatizadas, compilaciones anteriore
 | AC17 | PASS | D7 y D9 comprueban listado y resumen de preparación con el SDK A2UI y apertura de ficha mediante una acción. |
 | AC18 | PASS | D31 verificó una comparación de dos fichas SQLite en modo avión. D30 cubre rechazo de resultados de comparación incompletos. La suite incluye selección explícita y relectura de la copia actual. |
 | AC19 | NOT RUN | Un proveedor sintético cubre una consulta pública fuera de la gramática de reglas y una lectura de catálogo solicitada por el modelo. La inferencia en vivo requiere un proyecto Firebase autorizado conectado a VerseKit. |
-| AC20 | PASS | El repositorio local contiene el código, README y plan. La sección Hybrid Multiverse Atlas identifica el APK, su firma y la instalación. |
+| AC20 | PASS | El repositorio contiene el código, README y plan. Esta sección identifica el APK de entrega, su firma y su instalación. |
 | AC21 | NOT RUN | Pendiente configurar Firebase, registrar la firma del APK y ejecutar sideload en un Android elegible para App Check. |
 | AC22 | NOT RUN | D23 verifica arranque sin configuración y estado offline. D22 cubre retorno local con 403, 429 y timeout sintéticos. Queda la verificación contra el servicio real. |
 | AC23 | NOT RUN | Pruebas de esquema estricto, IDs manipulados, revocación durante ejecución y descarte de superficies tardías. Pendiente cubrir la generación real y sus variantes. |

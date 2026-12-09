@@ -1,4 +1,8 @@
+import '../../../../core/widgets/adaptive_loading_indicator.dart';
+import '../../../../core/widgets/ios_header.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/entities/character.dart';
@@ -55,48 +59,82 @@ class _RelatedCharactersScreenState
         body: Center(child: Text('Este espacio ya no está activo.')),
       );
     }
-    return Scaffold(
-      appBar: AppBar(title: Text('Explorar ${widget.name}')),
-      body: FutureBuilder<CatalogPage?>(
-        future: result,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final page = snapshot.data;
-          if (page == null) {
-            return Center(
-              child: TextButton(
-                onPressed: () => setState(() => result = _search()),
-                child: const Text('No se pudo buscar. Reintentar'),
-              ),
-            );
-          }
-          if (page.characters.isEmpty) {
-            return const Center(child: Text('No hay coincidencias.'));
-          }
+    final body = FutureBuilder<CatalogPage?>(
+      future: result,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: AdaptiveLoadingIndicator());
+        }
+        final page = snapshot.data;
+        if (page == null) {
+          return Center(
+            child: TextButton(
+              onPressed: () => setState(() => result = _search()),
+              child: const Text('No se pudo buscar. Reintentar'),
+            ),
+          );
+        }
+        if (page.characters.isEmpty) {
           return ListView(
+            padding: iosScrollPadding(
+              context,
+              const EdgeInsets.all(20),
+              bottomBar: false,
+            ),
             children: [
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'Coincidencias del catálogo público; compartir nombre no implica parentesco.',
-                ),
+              researchEmpty(
+                context,
+                'No hay coincidencias.',
+                'Prueba con otro personaje.',
+                null,
+                null,
+                icon: Icons.people_outline,
               ),
-              for (final Character character in page.characters)
-                characterTile(context, character, state?.saved ?? const [], (
-                  c,
-                ) {
-                  if (!ref
-                      .read(researchControllerProvider.notifier)
-                      .effectsAllowed(epoch, widget.profileId)) {
-                    return;
-                  }
-                  widget.onOpen(c);
-                }),
             ],
           );
-        },
+        }
+        return ListView(
+          padding: iosScrollPadding(context, EdgeInsets.zero, bottomBar: false),
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Estos personajes comparten parte del nombre.'),
+            ),
+            for (final Character character in page.characters)
+              characterTile(context, character, state?.saved ?? const [], (c) {
+                if (!ref
+                    .read(researchControllerProvider.notifier)
+                    .effectsAllowed(epoch, widget.profileId)) {
+                  return;
+                }
+                widget.onOpen(c);
+              }),
+          ],
+        );
+      },
+    );
+    final title = 'Explorar ${widget.name}';
+    if (Theme.of(context).platform != TargetPlatform.iOS) {
+      return Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: body,
+      );
+    }
+    return GlassScaffold(
+      extendBody: true,
+      edgeFade: false,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: IosHeader(
+        title: title,
+        leading: IconButton(
+          tooltip: 'Atrás',
+          icon: const Icon(Icons.arrow_back_ios),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
+      body: Material(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: body,
       ),
     );
   }

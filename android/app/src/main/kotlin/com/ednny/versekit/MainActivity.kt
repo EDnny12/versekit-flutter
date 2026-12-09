@@ -1,5 +1,6 @@
 package com.ednny.versekit
 
+import android.content.Intent
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.DownloadStatus
 import io.flutter.plugin.common.EventChannel
@@ -18,8 +19,12 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        private val recoveryExecutor = java.util.concurrent.Executors.newCachedThreadPool()
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val modelHolder = lazy { Generation.getClient() }
     private val model by modelHolder
@@ -29,6 +34,57 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "versekit/finding_photo")
+            .setMethodCallHandler { call, result ->
+                val id = call.argument<String>("requestId")
+                if (id == null) {
+                    result.error("invalid", "Missing request", null)
+                    return@setMethodCallHandler
+                }
+                scope.launch {
+                    try {
+                        when (call.method) {
+                            "launch" -> {
+                                val source = call.argument<String>("source") ?: throw IllegalArgumentException()
+                                val issuedAt = call.argument<Number>("issuedAt")?.toLong() ?: throw IllegalArgumentException()
+                                val accepted = withContext(Dispatchers.IO) {
+                                    FindingPhotoJournal.reserve(applicationContext, id, source, issuedAt)
+                                }
+                                if (accepted) startActivity(Intent(this@MainActivity, FindingPhotoActivity::class.java).putExtra("requestId", id))
+                                result.success(accepted)
+                            }
+                            "read" -> {
+                                val (value, uri) = withContext(Dispatchers.IO) { FindingPhotoJournal.readForRecovery(applicationContext, id) }
+                                if (uri == null) {
+                                    result.success(withContext(Dispatchers.IO) { FindingPhotoJournal.delivery(id, value) })
+                                } else {
+                                    val context = applicationContext
+                                    FindingPhotoCopyClient.startFinalized(context, id, android.net.Uri.parse(uri)) { _ ->
+                                        recoveryExecutor.execute {
+                                            try {
+                                                val recovered = FindingPhotoJournal.read(context, id)
+                                                val delivered = FindingPhotoJournal.delivery(id, recovered)
+                                                runOnUiThread { result.success(delivered) }
+                                            } catch (_: Exception) {
+                                                runOnUiThread { result.error("finding_photo", "Photo operation failed", null) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            "ack", "abandon" -> {
+                                FindingPhotoJournal.suppressLaunch(id)
+                                FindingPhotoCopyClient.cancel(id)
+                                withContext(Dispatchers.IO) { FindingPhotoJournal.retire(applicationContext, id) }
+                                result.success(null)
+                            }
+                            else -> result.notImplemented()
+                        }
+                    } catch (_: Exception) {
+                        result.error("finding_photo", "Photo operation failed", null)
+                    }
+                }
+            }
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "versekit/nano_download")
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { downloadSink = events }

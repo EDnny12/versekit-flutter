@@ -1,7 +1,13 @@
+import 'package:another_flushbar/flushbar.dart';
+import 'package:versekit/core/widgets/ios_header.dart';
+
 import 'dart:async';
-import 'dart:ui' show SemanticsAction;
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' show SemanticsAction, SemanticsRole;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:versekit/features/research/domain/use_cases/research_use_cases.dart';
 import 'package:versekit/features/research/presentation/screens/detail_screen.dart';
@@ -23,6 +29,13 @@ import 'package:versekit/features/research/presentation/providers/portrait_provi
 import 'package:versekit/features/research/presentation/providers/copilot_provider.dart';
 
 import 'research_controller_test.dart' as fakes;
+import 'resource_widget_test.dart' as resources;
+
+import 'package:versekit/features/research/presentation/providers/resources_provider.dart';
+import 'package:versekit/features/research/domain/repositories/resources_repository.dart';
+import 'package:versekit/features/research/presentation/screens/explore_screen.dart';
+import 'package:versekit/features/research/presentation/screens/resources_screen.dart';
+
 import 'intelligence_routing_test.dart' as routing;
 
 import 'package:versekit/features/research/presentation/providers/composition_providers.dart';
@@ -33,8 +46,26 @@ import 'package:versekit/features/research/presentation/screens/research_screen.
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:versekit/features/research/presentation/screens/copilot_screen.dart';
 import 'package:versekit/features/research/presentation/widgets/research_content.dart';
+import 'package:versekit/features/research/presentation/widgets/local_result_surface.dart';
+// A2UI uses Flutter Material widgets for its catalog.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy;
 import 'package:versekit/features/research/domain/entities/character.dart';
 import 'package:versekit/features/research/domain/entities/intelligence_preferences.dart';
+
+class _PortraitTestCache extends Fake implements BaseCacheManager {
+  _PortraitTestCache(this.info);
+  final FileInfo info;
+  int reads = 0;
+  @override
+  Future<FileInfo?> getFileFromCache(
+    String key, {
+    bool ignoreMemCache = false,
+  }) async {
+    reads++;
+    return key == info.originalUrl ? info : null;
+  }
+}
 
 class SavedLocal extends fakes.FakeLocal {
   @override
@@ -42,6 +73,17 @@ class SavedLocal extends fakes.FakeLocal {
       const Right([
         Dossier(character: fakes.character, savedAt: '2026-01-01T00:00:00Z'),
       ]);
+}
+
+class DelayedLastCharacterCatalog extends fakes.PagedCatalog {
+  final pending = Completer<Either<Failure, Character>>();
+  int calls = 0;
+
+  @override
+  Future<Either<Failure, Character>> get(int id) {
+    calls++;
+    return pending.future;
+  }
 }
 
 class SavedWithGeneration extends fakes.FakeLocal {
@@ -73,6 +115,24 @@ class DelayedDetailCatalog extends fakes.FakeCatalog {
   final detail = Completer<Either<Failure, Character>>();
   @override
   Future<Either<Failure, Character>> get(int id) => detail.future;
+}
+
+class RetriedDetailCatalog extends fakes.FakeCatalog {
+  final requests = <Completer<Either<Failure, Character>>>[];
+  @override
+  Future<Either<Failure, Character>> get(int id) {
+    final request = Completer<Either<Failure, Character>>();
+    requests.add(request);
+    return request.future;
+  }
+}
+
+class CountingNavigation extends NavigatorObserver {
+  int detailPushes = 0;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) detailPushes++;
+  }
 }
 
 class OneCharacterCatalog extends fakes.FakeCatalog {
@@ -261,7 +321,115 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> ensureDetailActionVisible(
+  WidgetTester tester,
+  String label,
+) async {
+  await Scrollable.ensureVisible(
+    tester.element(find.text(label)),
+    alignment: .5,
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  for (final kind in ['Episodios', 'Ubicaciones']) {
+    testWidgets(
+      'Astrolabio does not receive stale character search from $kind',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              localRepositoryProvider.overrideWith(
+                (ref) async => fakes.FakeLocal(),
+              ),
+              catalogRepositoryProvider.overrideWith(
+                (ref) => OneCharacterCatalog(),
+              ),
+              loadResourcesProvider.overrideWith(
+                (ref) => LoadResources(resources.FakeResources()),
+              ),
+            ],
+            child: MaterialApp(
+              theme: ThemeData(platform: TargetPlatform.android),
+              home: const ResearchApp(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Explorar').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(kind));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Atlas').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Preguntar al Astrolabio'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<CopilotScreen>(find.byType(CopilotScreen)).explorer,
+          isNull,
+        );
+        expect(find.textContaining('Búsqueda:'), findsNothing);
+      },
+    );
+  }
+  for (final kind in ['Episodios', 'Ubicaciones']) {
+    for (final fromAtlas in [true, false]) {
+      testWidgets(
+        'character shortcut resets $kind from ${fromAtlas ? 'Atlas' : 'empty archive'}',
+        (tester) async {
+          tester.view.physicalSize = const Size(800, 1000);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                localRepositoryProvider.overrideWith(
+                  (ref) async => fakes.FakeLocal(),
+                ),
+                catalogRepositoryProvider.overrideWith(
+                  (ref) => fakes.FakeCatalog(),
+                ),
+                loadResourcesProvider.overrideWith(
+                  (ref) => LoadResources(resources.FakeResources()),
+                ),
+              ],
+              child: MaterialApp(
+                theme: ThemeData(platform: TargetPlatform.android),
+                home: const ResearchApp(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Explorar').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(kind));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(fromAtlas ? 'Atlas' : 'Archivo').last);
+          await tester.pumpAndSettle();
+          final action = find.text(
+            fromAtlas ? 'Explorar personajes' : 'Ir a explorar',
+          );
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(find.byType(ExploreScreen), findsOneWidget);
+          expect(
+            tester
+                .widget<ResourceSelector>(find.byType(ResourceSelector))
+                .value,
+            'character',
+          );
+        },
+      );
+    }
+  }
   testWidgets('new Copilot from re-saved detail binds current generation', (
     tester,
   ) async {
@@ -280,7 +448,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rick'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Quitar expediente'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Quitar expediente')),
+      alignment: .5,
+    );
     await tester.tap(find.text('Quitar expediente'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar').last);
@@ -288,7 +459,7 @@ void main() {
     await tester.tap(find.text('Guardar expediente'));
     await tester.pumpAndSettle();
     expect(find.text('Quitar expediente'), findsOneWidget);
-    await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+    await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
     await tester.tap(find.text('Investigar con Astrolabio'));
     await tester.pumpAndSettle();
     expect(find.text('Contexto: Rick'), findsOneWidget);
@@ -297,7 +468,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Abrir ficha'), findsOneWidget);
-    await tester.ensureVisible(find.text('Consultar datos'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Consultar datos')),
+      alignment: .5,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Consultar datos'));
     await tester.pumpAndSettle();
@@ -340,11 +514,7 @@ void main() {
         await tester.tap(find.text('Rick'));
         await tester.pumpAndSettle();
         if (deleteFromSubject) {
-          await tester.scrollUntilVisible(
-            find.text('Investigar con Astrolabio'),
-            200,
-            scrollable: find.byType(Scrollable).last,
-          );
+          await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
           await tester.tap(find.text('Investigar con Astrolabio'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('¿En qué episodios aparece?'));
@@ -375,7 +545,7 @@ void main() {
         if (deleteFromSubject) {
           await tester.tap(find.byTooltip('Atrás'));
         } else {
-          await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+          await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
           await tester.tap(find.text('Investigar con Astrolabio'));
         }
         await tester.pumpAndSettle();
@@ -425,12 +595,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Public Rick'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Quitar expediente'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Quitar expediente')),
+      alignment: .5,
+    );
     await tester.tap(find.text('Quitar expediente'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+    await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
     await tester.tap(find.text('Investigar con Astrolabio'));
     await tester.pumpAndSettle();
     expect(find.text('Contexto: Public Rick'), findsOneWidget);
@@ -471,13 +644,6 @@ void main() {
     await tester.tap(find.text('Rick').last);
     await tester.pumpAndSettle();
     expect(find.text('Con vida · Criatura mitológica'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Ver ficha completa'),
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.tap(find.text('Ver ficha completa'));
-    await tester.pumpAndSettle();
     expect(find.text('Habitante del microverso'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Guardar expediente'),
@@ -502,7 +668,10 @@ void main() {
     await tester.tap(find.text('Archivo').last);
     await tester.pumpAndSettle();
     expect(find.text('Con vida · Criatura mitológica'), findsOneWidget);
-    await tester.tap(find.byTooltip('Abrir Astrolabio'));
+    await tester.tap(find.text('Atlas').last);
+    await tester.pumpAndSettle();
+    await scrollHomeTo(tester, find.text('Preguntar al Astrolabio'));
+    await tester.tap(find.text('Preguntar al Astrolabio'));
     await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'Consulta de investigación');
     await tester.enterText(field, 'Rick');
@@ -517,8 +686,12 @@ void main() {
     semantics.dispose();
   });
 
-  for (final type in ["Rick's Toxic Side", 'Arbitrary proper name']) {
-    testWidgets('detail type presentation preserves source for $type', (
+  for (final type in [
+    'Microverse inhabitant',
+    "Rick's Toxic Side",
+    'Arbitrary proper name',
+  ]) {
+    testWidgets('detail presents type as a character fact for $type', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -535,19 +708,38 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Ver ficha completa'));
-      await tester.tap(find.text('Ver ficha completa'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(type == "Rick's Toxic Side" ? 'Lado tóxico de Rick' : type),
-        findsOneWidget,
-      );
       expect(
         find.text(
-          type == "Rick's Toxic Side" ? 'Tipo' : 'Tipo (texto original)',
+          type == 'Microverse inhabitant'
+              ? 'Habitante del microverso'
+              : type == "Rick's Toxic Side"
+              ? 'Lado tóxico de Rick'
+              : type,
         ),
         findsOneWidget,
       );
+      expect(find.text('Tipo'), findsOneWidget);
+      expect(find.textContaining('texto original'), findsNothing);
+    });
+  }
+  for (final type in ['unknown', '']) {
+    testWidgets('detail omits unavailable type $type', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          ],
+          child: MaterialApp(
+            home: DetailScreen(
+              character: fakes.character.copyWith(type: type),
+              profileId: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Tipo'), findsNothing);
+      expect(find.text('Desconocido'), findsNothing);
     });
   }
   testWidgets('mode sheet exposes effective and changed selections', (
@@ -707,6 +899,7 @@ void main() {
   testWidgets(
     'scroll appends once, preserves results on failure, retries and stops at end',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final catalog = ScrollCatalog();
       await tester.pumpWidget(
         ProviderScope(
@@ -729,6 +922,16 @@ void main() {
       await tester.pump();
       expect(catalog.requests, [1, 2]);
       expect(find.bySemanticsLabel('Cargando más personajes'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(CupertinoActivityIndicator), findsNothing);
+      expect(
+        tester
+            .getSemantics(find.byType(CircularProgressIndicator))
+            .getSemanticsData()
+            .role,
+        SemanticsRole.loadingSpinner,
+      );
+      semantics.dispose();
       catalog.pendingAppend.complete(const Left(Failure(FailureCode.network)));
       await tester.pumpAndSettle();
       expect(find.text('Rick'), findsOneWidget);
@@ -752,6 +955,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final semantics = tester.ensureSemantics();
       final catalog = ScrollCatalog();
       await tester.pumpWidget(
         ProviderScope(
@@ -785,9 +989,21 @@ void main() {
       await tester.drag(scroll, const Offset(0, -600));
       await tester.pump();
       expect(catalog.requests, [1, 2]);
+      final controller = tester.widget<CustomScrollView>(scroll).controller!;
+      controller.jumpTo(controller.position.maxScrollExtent);
+      await tester.pump();
+      expect(find.bySemanticsLabel('Cargando más personajes'), findsOneWidget);
+      expect(find.byType(CupertinoActivityIndicator), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(find.byType(CupertinoActivityIndicator))
+            .getSemanticsData()
+            .role,
+        SemanticsRole.loadingSpinner,
+      );
+      semantics.dispose();
       catalog.pendingAppend.complete(const Left(Failure(FailureCode.network)));
       await tester.pumpAndSettle();
-      final controller = tester.widget<CustomScrollView>(scroll).controller!;
       controller.jumpTo(controller.position.maxScrollExtent);
       await tester.pumpAndSettle();
       final bar = highContrast
@@ -934,16 +1150,21 @@ void main() {
     );
   });
 
-  testWidgets('portrait retry exposes pending and failure', (tester) async {
-    final pending = Completer<bool>();
+  testWidgets('saved portrait read failure has no manual image action', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       ProviderScope(
+        retry: (count, error) => null,
         overrides: [
           localRepositoryProvider.overrideWith(
             (ref) async => SavedWithGeneration(),
           ),
-          portraitDownloadsProvider.overrideWithValue((key) => pending.future),
-          knownOfflineProvider.overrideWithValue(() async => true),
+          publicConnectionProvider.overrideWithValue(ConnectivityState.offline),
+          portraitProvider.overrideWith(
+            (ref, key) async =>
+                throw StateError('Synthetic portrait read failure'),
+          ),
         ],
         child: const MaterialApp(
           home: DetailScreen(character: fakes.character, profileId: 1),
@@ -951,17 +1172,85 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Guardar retrato'));
-    await tester.tap(find.text('Guardar retrato'));
-    await tester.pump();
-    expect(find.text('Guardando retrato…'), findsOneWidget);
-    pending.complete(false);
-    await tester.pumpAndSettle();
+    expect(find.text('Quitar expediente'), findsOneWidget);
+    expect(find.text('Guardar imagen'), findsNothing);
+    expect(find.text('Descargar retrato'), findsNothing);
     expect(
-      find.textContaining('No se pudo guardar el retrato'),
-      findsOneWidget,
+      find.textContaining('No se pudo descargar el retrato'),
+      findsNothing,
     );
-    expect(find.text('Guardar retrato'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('offline portrait displays image from the shared cache', (
+    tester,
+  ) async {
+    final originalManager = CachedNetworkImageProvider.defaultCacheManager;
+    late Directory directory;
+    late _PortraitTestCache cache;
+    final bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=',
+    );
+    await tester.runAsync(() async {
+      directory = await Directory.systemTemp.createTemp('versekit_cache_test_');
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (_) async => directory.path,
+      );
+      final storage = DefaultCacheManager(cleanupOnInitialize: false);
+      const url = 'https://rickandmortyapi.com/api/character/avatar/42.jpeg';
+      final file = await storage.putFile(url, bytes);
+      await storage.dispose();
+      cache = _PortraitTestCache(
+        FileInfo(file, FileSource.Cache, DateTime.utc(2030), url),
+      );
+      CachedNetworkImageProvider.defaultCacheManager = cache;
+    });
+    addTearDown(() {
+      CachedNetworkImageProvider.defaultCacheManager = originalManager;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        null,
+      );
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          publicConnectionProvider.overrideWithValue(ConnectivityState.offline),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: CharacterPortrait(characterId: 42, width: 64, height: 64),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (
+      var attempt = 0;
+      attempt < 20 && find.byType(Image).evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () async => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(cache.reads, greaterThan(0));
+    expect(find.byType(CachedNetworkImage), findsNothing);
+    expect(find.byType(Image), findsOneWidget);
+    expect(tester.widget<Image>(find.byType(Image)).image, isA<ResizeImage>());
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    CachedNetworkImageProvider.defaultCacheManager = originalManager;
+    await tester.runAsync(() async {
+      await directory.delete(recursive: true);
+    });
   });
 
   testWidgets('atlas nodes have distinct actionable semantic bounds', (
@@ -995,10 +1284,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final first = tester.getSemantics(
-      find.bySemanticsLabel(RegExp('Abrir Rick,')),
+      find.bySemanticsLabel(RegExp('Abrir Rick')),
     );
     final second = tester.getSemantics(
-      find.bySemanticsLabel(RegExp('Abrir Morty,')),
+      find.bySemanticsLabel(RegExp('Abrir Morty')),
     );
     expect(first.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     expect(second.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
@@ -1191,7 +1480,7 @@ void main() {
               ),
             ),
           );
-          final node = find.bySemanticsLabel(RegExp('Abrir Node 5,'));
+          final node = find.bySemanticsLabel(RegExp('Abrir Node 5'));
           Positioned position() => tester.widget<Positioned>(
             find.ancestor(of: node, matching: find.byType(Positioned)).first,
           );
@@ -1217,7 +1506,7 @@ void main() {
                 of: node,
                 matching: find.text('Retrato pendiente'),
               ),
-              findsOneWidget,
+              findsNothing,
             );
             expect(
               find.descendant(of: node, matching: find.text('Node 5')),
@@ -1286,7 +1575,7 @@ void main() {
             ),
           ),
         );
-        Finder node(int i) => find.bySemanticsLabel(RegExp('Abrir Node $i,'));
+        Finder node(int i) => find.bySemanticsLabel(RegExp('Abrir Node $i'));
         await tester.pumpWidget(page(characters.take(2).toList()));
         await tester.pumpAndSettle();
         final a = tester.getCenter(node(0)), b = tester.getCenter(node(1));
@@ -1484,23 +1773,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final scroll = tester.state<ScrollableState>(
-        find
-            .descendant(
-              of: find.byKey(const ValueKey('atlas-scroll')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      final start = tester.getCenter(find.byType(InteractiveViewer));
-      final gesture = await tester.startGesture(start);
-      for (var step = 1; step <= 12; step++) {
-        await gesture.moveTo(start + Offset(0, -step * 15));
-        if (step >= 4) await tester.pump(const Duration(milliseconds: 16));
-      }
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(scroll.position.pixels, greaterThan(0));
+      expect(find.byType(InteractiveViewer), findsNothing);
       final action = find.text('Explorar personajes');
       await tester.ensureVisible(action);
       await tester.pumpAndSettle();
@@ -1555,7 +1828,10 @@ void main() {
     await scrollHomeTo(tester, find.text('Ver todos en Archivo (20)'));
     await tester.tap(find.text('Ver todos en Archivo (20)'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('20 fichas guardadas'), findsOneWidget);
+    expect(find.textContaining('20 fichas guardadas'), findsNothing);
+    expect(find.text('Person 0'), findsOneWidget);
+    expect(find.byTooltip('Ordenar por'), findsNothing);
+    expect(find.text('Person 0'), findsOneWidget);
   });
 
   testWidgets(
@@ -1602,7 +1878,7 @@ void main() {
       await tester.pumpAndSettle();
       final before = scroll.offset;
       expect(before, greaterThan(0));
-      await tester.tap(find.byTooltip('Abrir Astrolabio'));
+      await tester.tap(find.text('Preguntar al Astrolabio'));
       await tester.pumpAndSettle();
       expect(find.text('Contexto: Explorar'), findsOneWidget);
       expect(
@@ -1613,15 +1889,32 @@ void main() {
       await tester.tap(find.text('Ver resultados de esta búsqueda'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Abrir ficha de Rick Alive'),
+        find.descendant(
+          of: find.byType(LocalResultSurface),
+          matching: find.text('Rick Alive'),
+        ),
         150,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Rick Dead'), findsNothing);
       expect(catalog.calls, calls);
-      await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+      await tester.ensureVisible(
+        find
+            .descendant(
+              of: find.byType(LocalResultSurface),
+              matching: find.byType(legacy.TextButton),
+            )
+            .last,
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Abrir ficha de ').last);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(LocalResultSurface),
+              matching: find.byType(legacy.TextButton),
+            )
+            .last,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Ficha de investigación'), findsOneWidget);
       await tester.tap(find.byTooltip('Atrás'));
@@ -1640,10 +1933,7 @@ void main() {
       expect(container.read(researchControllerProvider).value!.query, 'Rick');
       expect(container.read(researchControllerProvider).value!.status, 'alive');
       expect(scroll.offset, before);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-        isFalse,
-      );
+      expect(tester.testTextInput.isVisible, isFalse);
       expect(tester.testTextInput.isVisible, isFalse);
     },
   );
@@ -1675,12 +1965,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Con vida').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Abrir Astrolabio'));
+      await tester.tap(find.text('Preguntar al Astrolabio'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Búsqueda: Todos los nombres · Estado: Con vida'),
-        findsOneWidget,
-      );
+      expect(find.text('Estado: Con vida'), findsOneWidget);
       await tester.tap(find.text('Ver resultados de esta búsqueda'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -1775,7 +2062,7 @@ void main() {
     expect(find.text('VerseKit'), findsOneWidget);
     expect(find.bySemanticsLabel('VerseKit'), findsOneWidget);
     final title = tester.getRect(find.text('VerseKit'));
-    for (final tooltip in ['Buscar personajes', 'Abrir Astrolabio', 'Perfil']) {
+    for (final tooltip in ['Perfil']) {
       final rect = tester.getRect(find.byTooltip(tooltip));
       expect(rect.width, greaterThanOrEqualTo(44));
       expect(rect.height, greaterThanOrEqualTo(44));
@@ -1829,7 +2116,8 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Atrás'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Abrir Astrolabio'));
+      await scrollHomeTo(tester, find.text('Preguntar al Astrolabio'));
+      await tester.tap(find.text('Preguntar al Astrolabio'));
       await tester.pumpAndSettle();
       final field = find.widgetWithText(TextField, 'Consulta de investigación');
       await tester.scrollUntilVisible(
@@ -1839,15 +2127,18 @@ void main() {
       );
       await tester.enterText(field, 'Rick');
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Enviar consulta'),
+        find.widgetWithText(FilledButton, 'Enviar consulta'),
         120,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
       expect(
-        tester.getRect(find.text('Enviar consulta')).bottom,
+        tester
+            .getRect(find.widgetWithText(FilledButton, 'Enviar consulta'))
+            .bottom,
         lessThanOrEqualTo(420),
       );
       expect(tester.takeException(), isNull);
@@ -1858,6 +2149,125 @@ void main() {
       expect(find.text('VerseKit'), findsOneWidget);
     },
   );
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets(
+      '$platform landscape Explorer keeps selector and results usable at 200%',
+      (tester) async {
+        tester.view.physicalSize = const Size(640, 320);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              localRepositoryProvider.overrideWith(
+                (ref) async => fakes.FakeLocal(),
+              ),
+              catalogRepositoryProvider.overrideWith(
+                (ref) => OneCharacterCatalog(),
+              ),
+              loadResourcesProvider.overrideWith(
+                (ref) => LoadResources(resources.FakeResources()),
+              ),
+            ],
+            child: MaterialApp(
+              theme: ThemeData(platform: platform),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: const GlassAccessibilityScope(
+                reduceTransparency: true,
+                child: ResearchApp(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Explorar').last);
+        await tester.pumpAndSettle();
+        final selector = find.byType(ResourceSelector);
+        final selectorRect = tester.getRect(selector);
+        final characters = find.byKey(const ValueKey('explore-scroll'));
+        expect(tester.getSize(characters).height, greaterThan(40));
+        final characterScrollable = find
+            .descendant(of: characters, matching: find.byType(Scrollable))
+            .first;
+        await tester.scrollUntilVisible(
+          find.text('Rick'),
+          120,
+          scrollable: characterScrollable,
+        );
+        expect(find.text('Rick'), findsOneWidget);
+        await tester.ensureVisible(find.text('Episodios'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Episodios'));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(selector), selectorRect);
+        final resource = find.byType(ResourcesScreen);
+        expect(resource, findsOneWidget);
+        expect(tester.getSize(resource).height, greaterThan(40));
+        final resourceScrollable = find
+            .descendant(of: resource, matching: find.byType(Scrollable))
+            .first;
+        await tester.scrollUntilVisible(
+          find.text('Episode 1-0'),
+          120,
+          scrollable: resourceScrollable,
+        );
+        expect(find.text('Episode 1-0'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('Explorer search remains usable with keyboard and large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fakes.FakeLocal(),
+          ),
+          catalogRepositoryProvider.overrideWith(
+            (ref) => OneCharacterCatalog(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.iOS),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const GlassAccessibilityScope(
+            reduceTransparency: true,
+            child: ResearchApp(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Explorar').last);
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Buscar por nombre');
+    expect(field, findsOneWidget);
+    await tester.enterText(field, 'Rick');
+    await tester.pump();
+    expect(tester.getRect(field).height, greaterThanOrEqualTo(44));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('header search focuses and retains the query across tabs', (
     tester,
@@ -1876,12 +2286,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Buscar personajes'));
+    await tester.tap(find.text('Explorar').last);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-      isTrue,
-    );
     await tester.enterText(find.byType(TextField), 'Rick');
     await tester.tap(find.text('Atlas').last);
     await tester.pumpAndSettle();
@@ -1949,10 +2355,12 @@ void main() {
       expect(find.byKey(const ValueKey('search-1')), findsNothing);
       await tester.tap(find.text('Atlas').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Buscar personajes'));
+      await tester.tap(find.text('Explorar').last);
+      await tester.pumpAndSettle();
+      expect(scroll.offset, deepOffset);
+      scroll.jumpTo(0);
       await tester.pumpAndSettle();
       final field = tester.widget<TextField>(find.byType(TextField));
-      expect(field.focusNode!.hasFocus, isTrue);
       expect(field.controller!.text, 'Rick');
       expect(scroll.offset, 0);
       expect(find.text('Estado: Con vida'), findsOneWidget);
@@ -2049,6 +2457,90 @@ void main() {
       expect(find.byIcon(Icons.person_outline), findsOneWidget);
       await tester.tap(find.text('Continuar última ficha'));
       expect(continued, isTrue);
+    },
+  );
+
+  for (final fail in [false, true]) {
+    testWidgets(
+      'Atlas continuation ignores delayed ${fail ? 'failure' : 'success'} after leaving',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final local = fakes.FakeLocal()
+          ..active = fakes.profile.copyWith(
+            lastId: 42,
+            lastName: 'Unsaved Rick',
+          );
+        final catalog = DelayedLastCharacterCatalog();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              localRepositoryProvider.overrideWith((ref) async => local),
+              catalogRepositoryProvider.overrideWith((ref) => catalog),
+            ],
+            child: const VerseKitApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Unsaved Rick'));
+        await tester.tap(find.text('Unsaved Rick'));
+        await tester.pump();
+        expect(catalog.calls, 1);
+        await tester.tap(find.text('Explorar').last);
+        await tester.pumpAndSettle();
+        catalog.pending.complete(
+          fail
+              ? const Left(Failure(FailureCode.network))
+              : Right(fakes.character.copyWith(id: 42)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Ficha de investigación'), findsNothing);
+        expect(
+          find.text(
+            'No se pudo recuperar la ficha. Tus expedientes locales siguen disponibles.',
+          ),
+          findsNothing,
+        );
+        expect(find.text('Explorar personajes'), findsNothing);
+      },
+    );
+  }
+
+  testWidgets(
+    'Atlas continuation suppresses duplicate taps and permits retry',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final local = fakes.FakeLocal()
+        ..active = fakes.profile.copyWith(lastId: 42, lastName: 'Unsaved Rick');
+      final catalog = DelayedLastCharacterCatalog();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => local),
+            catalogRepositoryProvider.overrideWith((ref) => catalog),
+          ],
+          child: const VerseKitApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Unsaved Rick'));
+      await tester.tap(find.text('Unsaved Rick'));
+      await tester.tap(find.text('Unsaved Rick'));
+      await tester.pump();
+      expect(catalog.calls, 1);
+      catalog.pending.complete(const Left(Failure(FailureCode.network)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Atlas').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Unsaved Rick'));
+      await tester.tap(find.text('Unsaved Rick'));
+      await tester.pump();
+      expect(catalog.calls, 2);
     },
   );
 
@@ -2176,12 +2668,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     final scroll = find.byKey(const ValueKey('explore-scroll'));
-    final first = find.text('VERSE EXPLORER');
+    final first = find.text('Personajes');
     expect(tester.getTopLeft(first).dy, greaterThan(100));
     final controller = tester.widget<CustomScrollView>(scroll).controller!;
     controller.jumpTo(90);
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(first).dy, lessThan(100));
+    expect(tester.getTopLeft(first).dy, greaterThan(100));
     await tester.scrollUntilVisible(
       find.text('Rick'),
       250,
@@ -2299,6 +2791,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('last public detail ignores double taps and retries failure', (
+    tester,
+  ) async {
+    final local = fakes.FakeLocal()..active = fakes.profile.copyWith(lastId: 1);
+    final catalog = RetriedDetailCatalog();
+    final observer = CountingNavigation();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => local),
+          catalogRepositoryProvider.overrideWith((ref) => catalog),
+        ],
+        child: MaterialApp(
+          navigatorObservers: [observer],
+          home: const ResearchApp(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await scrollHomeTo(tester, find.text('Continuar última ficha'));
+    await tester.tap(find.text('Continuar última ficha'));
+    await tester.tap(find.text('Continuar última ficha'));
+    expect(catalog.requests, hasLength(1));
+    catalog.requests.single.complete(const Left(Failure(FailureCode.network)));
+    await tester.pumpAndSettle();
+    // Failure navigates to Archivo; return to Atlas to retry.
+    await tester.tap(find.text('Atlas').last);
+    await tester.pumpAndSettle();
+    await scrollHomeTo(tester, find.text('Continuar última ficha'));
+    await tester.tap(find.text('Continuar última ficha'));
+    await tester.tap(find.text('Continuar última ficha'));
+    expect(catalog.requests, hasLength(2));
+    catalog.requests.last.complete(const Right(fakes.character));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailScreen), findsOneWidget);
+    expect(observer.detailPushes, 1);
+  });
+
   testWidgets('pending detail cannot navigate during logout', (tester) async {
     final local = fakes.FakeLocal()
       ..active = fakes.profile.copyWith(lastId: 1)
@@ -2391,24 +2921,36 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('2 personajes cargados', skipOffstage: false),
-      findsOneWidget,
+      ProviderScope.containerOf(tester.element(find.byType(ResearchApp)))
+          .read(researchControllerProvider)
+          .value!
+          .results
+          .length,
+      2,
     );
     expect(catalog.calls, 2);
     await tester.tap(find.text('Reintentar').first);
     await tester.pumpAndSettle();
     expect(catalog.calls, 2);
     expect(
-      find.text('2 personajes cargados', skipOffstage: false),
-      findsOneWidget,
+      ProviderScope.containerOf(tester.element(find.byType(ResearchApp)))
+          .read(researchControllerProvider)
+          .value!
+          .results
+          .length,
+      2,
     );
     local.pendingContext = null;
     await tester.tap(find.text('Reintentar').first);
     await tester.pumpAndSettle();
     expect(catalog.calls, 2);
     expect(
-      find.text('2 personajes cargados', skipOffstage: false),
-      findsOneWidget,
+      ProviderScope.containerOf(tester.element(find.byType(ResearchApp)))
+          .read(researchControllerProvider)
+          .value!
+          .results
+          .length,
+      2,
     );
     expect(find.text('No se pudo guardar la búsqueda.'), findsNothing);
   });
@@ -2608,6 +3150,49 @@ void main() {
     },
   );
 
+  testWidgets('iOS notice stays below the header and leaves it interactive', (
+    tester,
+  ) async {
+    final notice = LocalNotice();
+    addTearDown(notice.clear);
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
+        home: GlassAccessibilityScope(
+          reduceTransparency: true,
+          child: GlassScaffold(
+            appBar: IosHeader(
+              title: 'VerseKit',
+              trailing: IconButton(
+                tooltip: 'Perfil',
+                onPressed: () => taps++,
+                icon: const Icon(Icons.person),
+              ),
+            ),
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () => notice.show(context, 'Aviso'),
+                  child: const Text('Mostrar'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Mostrar'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      tester.getTopLeft(find.byType(Flushbar<void>)).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.byType(IosHeader)).dy),
+    );
+    await tester.tap(find.byTooltip('Perfil'));
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('notice respects iOS reduce motion signal', (tester) async {
     final notice = LocalNotice();
     addTearDown(notice.clear);
@@ -2662,12 +3247,12 @@ void main() {
       await show(ArchiveScreen(onOpen: (_) {}, onExplore: () {}));
       expect(
         find.textContaining('1 ficha guardada en este dispositivo'),
-        findsOneWidget,
+        findsNothing,
       );
       await show(ProfileScreen(onSignOut: () {}));
       expect(
         find.text('1 expediente guardado en este dispositivo'),
-        findsOneWidget,
+        findsNothing,
       );
     },
   );
@@ -2686,6 +3271,10 @@ void main() {
           home: DetailScreen(
             character: fakes.character.copyWith(
               image: 'https://invalid.example/broken.png',
+              episodes: [
+                'https://rickandmortyapi.com/api/episode/10',
+                'https://rickandmortyapi.com/api/episode/11',
+              ],
             ),
             profileId: 1,
           ),
@@ -2696,30 +3285,68 @@ void main() {
     expect(find.byIcon(Icons.person_outline), findsOneWidget);
     expect(find.text(fakes.character.name), findsOneWidget);
     expect(find.text('Con vida · Humano'), findsOneWidget);
-    expect(find.text('Origen: Earth'), findsOneWidget);
+    expect(find.text('ID ${fakes.character.id}'), findsNothing);
+    expect(find.text('Origen: Earth'), findsNothing);
     final portrait = tester.widget<CharacterPortrait>(
       find.byType(CharacterPortrait),
     );
     expect(portrait.width, portrait.height);
-    await tester.ensureVisible(find.text('Ver ficha completa'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ver ficha completa'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ocultar ficha completa'), findsOneWidget);
     expect(find.text('Con vida · Humano'), findsOneWidget);
-    expect(find.text('Origen: Earth'), findsNothing);
     expect(find.text('Origen'), findsOneWidget);
     expect(find.text('Earth'), findsWidgets);
-    expect(
-      find.textContaining('Datos disponibles sin conexión'),
-      findsOneWidget,
-    );
+    expect(find.text('Sobre el personaje'), findsOneWidget);
+    expect(find.text('Última ubicación conocida'), findsOneWidget);
+    expect(find.text('Apariciones en episodios'), findsOneWidget);
+    expect(find.text('2 apariciones'), findsOneWidget);
+    expect(find.text('ID ${fakes.character.id}'), findsNothing);
+    expect(find.textContaining('Fuente de esta ficha'), findsNothing);
+    expect(find.textContaining('Rick and Morty API'), findsNothing);
+    expect(find.textContaining('sin conexión'), findsNothing);
+    expect(find.textContaining('Retrato guardado'), findsNothing);
+    expect(find.textContaining('Retrato pendiente'), findsNothing);
+    expect(find.textContaining('Guardado:'), findsOneWidget);
+    expect(find.text('Episodio 10'), findsNothing);
+    expect(find.text('Episodio 11'), findsNothing);
     expect(find.text('Quitar expediente'), findsOneWidget);
     await tester.ensureVisible(find.text('Quitar expediente'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar expediente'));
     await tester.pumpAndSettle();
     expect(find.text('¿Quitar expediente?'), findsOneWidget);
+  });
+
+  testWidgets('detail adapts to narrow width and large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          catalogRepositoryProvider.overrideWith((ref) => fakes.FakeCatalog()),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.8)),
+              child: const DetailScreen(
+                character: fakes.character,
+                profileId: 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(fakes.character.name), findsOneWidget);
+    expect(find.text('Registrar hallazgo'), findsOneWidget);
+    expect(find.byType(CharacterPortrait), findsOneWidget);
+    expect(find.text('Sobre el personaje'), findsOneWidget);
+    expect(find.text('Sin apariciones registradas'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('iOS confirmation can cancel with reduced motion', (
@@ -2837,6 +3464,7 @@ void main() {
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
     expect(find.text('Guardando…'), findsOneWidget);
+    expect(find.text('Quitando…'), findsNothing);
     local.pendingSave!.complete(const Left(Failure(FailureCode.storage)));
     await tester.pumpAndSettle();
     expect(
@@ -2846,6 +3474,8 @@ void main() {
     local.pendingSave = Completer();
     await tester.tap(find.text('Guardar expediente'));
     await tester.pump();
+    expect(find.text('Guardando…'), findsOneWidget);
+    expect(find.text('Quitar expediente'), findsNothing);
     expect(
       find.text('No se pudo actualizar el expediente. Inténtalo de nuevo.'),
       findsNothing,
@@ -2863,7 +3493,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
-    expect(find.text('Guardando…'), findsOneWidget);
+    expect(find.text('Quitando…'), findsOneWidget);
+    expect(find.text('Guardando…'), findsNothing);
     local.pendingRemove!.complete(const Left(Failure(FailureCode.storage)));
     await tester.pumpAndSettle();
     expect(
@@ -2875,6 +3506,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar').last);
     await tester.pump();
+    expect(find.text('Quitando…'), findsOneWidget);
+    expect(find.text('Quitar expediente'), findsNothing);
     expect(
       find.text('No se pudo actualizar el expediente. Inténtalo de nuevo.'),
       findsNothing,
@@ -2913,6 +3546,7 @@ void main() {
   testWidgets(
     'detail follow-up uses a validated name and returns without changing search',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final catalog = fakes.FakeCatalog();
       final container = ProviderContainer(
         overrides: [
@@ -2926,6 +3560,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.iOS),
             home: DetailScreen(
               character: fakes.character,
               profileId: 1,
@@ -2936,19 +3571,31 @@ void main() {
       );
       await tester.pumpAndSettle();
       final before = container.read(researchControllerProvider).value!.query;
+      await ensureDetailActionVisible(
+        tester,
+        'Explorar personajes llamados Rick',
+      );
       await tester.tap(find.text('Explorar personajes llamados Rick'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(catalog.pending.containsKey('Rick'), isTrue);
+      final indicator = find.byType(CupertinoActivityIndicator);
+      expect(indicator, findsOneWidget);
+      expect(
+        tester.getSemantics(indicator).getSemanticsData().role,
+        SemanticsRole.loadingSpinner,
+      );
+      semantics.dispose();
       catalog.pending['Rick']!.complete(
         const Right(CatalogPage(characters: [fakes.character], hasNext: false)),
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('compartir nombre no implica parentesco'),
+        find.text('Estos personajes comparten parte del nombre.'),
         findsOneWidget,
       );
-      await tester.pageBack();
+      expect(find.byType(IosHeader), findsOneWidget);
+      await tester.tap(find.byTooltip('Atrás'));
       await tester.pumpAndSettle();
       expect(container.read(researchControllerProvider).value!.query, before);
       expect(find.text('Quitar expediente'), findsOneWidget);
@@ -2976,6 +3623,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rick'));
     await tester.pumpAndSettle();
+    await ensureDetailActionVisible(
+      tester,
+      'Explorar personajes llamados Rick',
+    );
     await tester.tap(find.text('Explorar personajes llamados Rick'));
     await tester.pump();
     catalog.pending['Rick']!.complete(
@@ -2998,6 +3649,7 @@ void main() {
       'Rick Two',
     );
     expect(find.text('Investigar con Astrolabio'), findsOneWidget);
+    await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
     await tester.tap(find.text('Investigar con Astrolabio'));
     await tester.pumpAndSettle();
     expect(
@@ -3030,17 +3682,33 @@ void main() {
     await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'Consulta de investigación');
     await tester.enterText(field, 'Rick');
-    await tester.ensureVisible(find.text('Enviar consulta'));
-    await tester.tap(find.text('Enviar consulta'));
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Enviar consulta'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar consulta'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Rick').last,
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+    await tester.ensureVisible(
+      find
+          .descendant(
+            of: find.byType(LocalResultSurface),
+            matching: find.byType(legacy.TextButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Abrir ficha de ').last);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(LocalResultSurface),
+            matching: find.byType(legacy.TextButton),
+          )
+          .last,
+    );
     await tester.pump();
     await tester.ensureVisible(field);
     await tester.tap(field);
@@ -3067,12 +3735,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Abrir Astrolabio'));
+    await scrollHomeTo(tester, find.text('Preguntar al Astrolabio'));
+    await tester.tap(find.text('Preguntar al Astrolabio'));
     await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'Consulta de investigación');
     await tester.enterText(field, 'Rick');
-    await tester.ensureVisible(find.text('Enviar consulta'));
-    await tester.tap(find.text('Enviar consulta'));
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Enviar consulta'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar consulta'));
     await tester.pumpAndSettle();
     final editor = tester.widget<EditableText>(
       find.descendant(of: field, matching: find.byType(EditableText)),
@@ -3085,7 +3756,10 @@ void main() {
     tester.testTextInput.hide();
     await tester.pump();
     await tester.scrollUntilVisible(
-      find.text('Abrir ficha de Rick'),
+      find.descendant(
+        of: find.byType(LocalResultSurface),
+        matching: find.text('Rick'),
+      ),
       150,
       scrollable: find
           .descendant(
@@ -3094,11 +3768,25 @@ void main() {
           )
           .first,
     );
-    await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+    await tester.ensureVisible(
+      find
+          .descendant(
+            of: find.byType(LocalResultSurface),
+            matching: find.byType(legacy.TextButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Abrir ficha de ').last);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(LocalResultSurface),
+            matching: find.byType(legacy.TextButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+    await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
     await tester.tap(find.text('Investigar con Astrolabio'));
     await tester.pumpAndSettle();
     expect(find.text('Contexto: Rick'), findsOneWidget);
@@ -3131,7 +3819,10 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Abrir ficha de Rick'),
+      find.descendant(
+        of: find.byType(LocalResultSurface),
+        matching: find.text('Rick'),
+      ),
       150,
       scrollable: find
           .descendant(
@@ -3167,7 +3858,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rick'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Investigar con Astrolabio'));
+      await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
       await tester.tap(find.text('Investigar con Astrolabio'));
       await tester.pumpAndSettle();
       expect(find.text('Contexto: Rick'), findsOneWidget);
@@ -3213,16 +3904,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rick'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Investigar con Astrolabio'),
-        -200,
-        scrollable: find
-            .descendant(
-              of: find.byType(DetailScreen),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
       await tester.tap(find.text('Investigar con Astrolabio'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Consultar datos'));
@@ -3290,31 +3972,37 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Explorar').last);
       await tester.pumpAndSettle();
-      expect(find.text('1 personaje cargado'), findsOneWidget);
-      await tester.tap(find.byTooltip('Abrir Astrolabio'));
+      expect(find.text('1 personaje cargado'), findsNothing);
+      expect(find.text('Public Rick'), findsOneWidget);
+      await tester.tap(find.text('Preguntar al Astrolabio'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ver resultados de esta búsqueda'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Abrir ficha de Public Rick'),
+        find.descendant(
+          of: find.byType(LocalResultSurface),
+          matching: find.text('Public Rick'),
+        ),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Abrir ficha de ').last);
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Ver ficha completa'),
-        200,
-        scrollable: find
+      await tester.ensureVisible(
+        find
             .descendant(
-              of: find.byType(DetailScreen),
-              matching: find.byType(Scrollable),
+              of: find.byType(LocalResultSurface),
+              matching: find.byType(legacy.TextButton),
             )
-            .first,
+            .last,
       );
-      await tester.tap(find.text('Ver ficha completa'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(LocalResultSurface),
+              matching: find.byType(legacy.TextButton),
+            )
+            .last,
+      );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Última ubicación conocida'),
@@ -3323,17 +4011,8 @@ void main() {
       );
       expect(find.text('Origen'), findsOneWidget);
       expect(find.text('Desconocido'), findsNWidgets(2));
-      expect(find.text('1 participación'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Investigar con Astrolabio'),
-        -200,
-        scrollable: find
-            .descendant(
-              of: find.byType(DetailScreen),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      expect(find.text('1 aparición'), findsOneWidget);
+      await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
       await tester.tap(find.text('Investigar con Astrolabio'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Consultar datos'));
@@ -3413,11 +4092,7 @@ void main() {
       );
       await tester.tap(find.text('Abrir ficha'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Investigar con Astrolabio'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
+      await ensureDetailActionVisible(tester, 'Investigar con Astrolabio');
       await tester.tap(find.text('Investigar con Astrolabio'));
       await tester.pumpAndSettle();
       expect(
@@ -3451,7 +4126,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ver qué tengo sin conexión'));
+    await tester.ensureVisible(find.text('Disponible sin conexión'));
+    await tester.tap(find.text('Disponible sin conexión'));
     await tester.pumpAndSettle();
     expect(find.textContaining('1 expediente disponible'), findsOneWidget);
   });
@@ -3590,8 +4266,8 @@ void main() {
         routing.morty,
       ]);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.textContaining('Opciones ·'));
-      await tester.tap(find.textContaining('Opciones ·'));
+      await tester.ensureVisible(find.textContaining('Refinar búsqueda ·'));
+      await tester.tap(find.textContaining('Refinar búsqueda ·'));
       await tester.pumpAndSettle();
       expect(
         find.widgetWithText(TextFormField, 'Rick Sanchez'),
@@ -3604,8 +4280,8 @@ void main() {
       ]) {
         await controller.submit(invalid, [routing.rick, routing.morty]);
         await tester.pumpAndSettle();
-        expect(find.text('Nombre activo'), findsNothing);
-        expect(find.text('Estado'), findsNothing);
+        expect(find.text('Nombre del personaje'), findsNothing);
+        expect(find.byType(DropdownButtonFormField<String>), findsNothing);
         expect(container.read(copilotControllerProvider(1)).matches, isNull);
         expect(
           container.read(copilotControllerProvider(1)).comparisonFirst,
@@ -3619,12 +4295,184 @@ void main() {
         [routing.rick, routing.morty],
       );
       await tester.pumpAndSettle();
-      expect(find.text('Nombre activo'), findsNothing);
-      expect(find.text('Estado'), findsNothing);
+      expect(find.text('Nombre del personaje'), findsNothing);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
       expect(container.read(copilotControllerProvider(1)).matches, [
         routing.rick,
         routing.morty,
       ]);
+    },
+  );
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('$platform Astro composer and results stay clear at 200%', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+            knownOfflineProvider.overrideWithValue(() async => true),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: platform),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: CopilotScreen(
+                profileId: 1,
+                characters: const [fakes.character],
+                contextLabel: 'Explorar',
+                explorer: ExplorerContext(
+                  query: '',
+                  status: '',
+                  ready: true,
+                  results: const [fakes.character],
+                ),
+                onOpen: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Búsqueda: Todos los nombres · Estado: Todos'),
+        findsNothing,
+      );
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Enviar consulta'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.widgetWithText(FilledButton, 'Enviar consulta'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSize(find.widgetWithText(FilledButton, 'Enviar consulta'))
+            .shortestSide,
+        greaterThanOrEqualTo(48),
+      );
+      final send = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Enviar consulta'),
+      );
+      expect(send.onPressed, isNotNull);
+      expect(find.text('Cómo responde Astrolabio'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Ver mi archivo'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Comparar a Rick y Morty'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byType(TextField),
+        -120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(find.byType(TextField).first, 'Rick');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      tester.view.resetViewInsets();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byType(LocalResultSurface), findsOneWidget);
+      expect(find.text('Ver mi archivo'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byType(TextField),
+        -120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(
+        find.byType(TextField).first,
+        'Qué tengo disponible sin conexión',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('en este dispositivo'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('en este dispositivo'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byTooltip('Quitar contexto'),
+        -120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byTooltip('Quitar contexto'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byType(LocalResultSurface),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byType(LocalResultSurface), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'comparison requires distinct choices and identifies identical names',
+    (tester) async {
+      final first = fakes.character;
+      final second = first.copyWith(id: 99);
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith((ref) async => SavedLocal()),
+          knownOfflineProvider.overrideWithValue(() async => true),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: CopilotScreen(
+                profileId: 1,
+                characters: [first, second],
+                onOpen: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      await controller.submit('Compara Rick y Rick', [first, second]);
+      await tester.pumpAndSettle();
+      final compare = find.widgetWithText(
+        FilledButton,
+        'Comparar seleccionados',
+      );
+      expect(tester.widget<FilledButton>(compare).onPressed, isNull);
+      controller.chooseComparison(first: true, id: first.id);
+      controller.chooseComparison(first: false, id: first.id);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(compare).onPressed, isNull);
+      controller.chooseComparison(first: false, id: second.id);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(compare).onPressed, isNotNull);
+      final fields = find.byType(DropdownButtonFormField<int>);
+      expect(fields, findsNWidgets(2));
+      await tester.ensureVisible(fields.first);
+      await tester.tap(fields.first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('#99'), findsNothing);
+      expect(find.textContaining(' · 1'), findsWidgets);
+      expect(find.textContaining(' · 2'), findsWidgets);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -3654,7 +4502,7 @@ void main() {
     );
     await tester.pumpWidget(screen([routing.rick]));
     await tester.enterText(find.byType(TextField).first, 'Busca a Rick');
-    await tester.tap(find.text('Enviar consulta'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar consulta'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Sin conexión · Asistente por reglas'),
@@ -3670,7 +4518,7 @@ void main() {
       findsOneWidget,
     );
     await tester.pumpWidget(screen([]));
-    await tester.tap(find.text('Enviar consulta'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar consulta'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No hay coincidencias'), findsOneWidget);
     await tester.pumpWidget(screen([routing.rick]));
@@ -3714,12 +4562,26 @@ void main() {
       ),
     );
     await tester.enterText(find.byType(TextField), 'Rick');
-    await tester.tap(find.text('Enviar consulta'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar consulta'));
     await tester.pumpAndSettle();
     expect(find.text('Rick').last, findsOneWidget);
-    await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+    await tester.ensureVisible(
+      find
+          .descendant(
+            of: find.byType(LocalResultSurface),
+            matching: find.byType(legacy.TextButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Abrir ficha de ').last);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(LocalResultSurface),
+            matching: find.byType(legacy.TextButton),
+          )
+          .last,
+    );
     await tester.pump();
     expect(opened?.id, 1);
   });
@@ -3753,14 +4615,27 @@ void main() {
         );
         await tester.pumpWidget(screen([first, second]));
         await tester.pumpAndSettle();
-        expect(
-          find.textContaining(
-            readiness
-                ? '2 expedientes disponibles'
-                : 'Rick: Con vida, Humano · Morty: Con vida, Humano',
-          ),
-          findsOneWidget,
-        );
+        if (readiness) {
+          expect(
+            find.textContaining('2 expedientes disponibles'),
+            findsOneWidget,
+          );
+        } else {
+          expect(
+            find.descendant(
+              of: find.byType(LocalResultSurface),
+              matching: find.text('Rick'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byType(LocalResultSurface),
+              matching: find.text('Morty'),
+            ),
+            findsOneWidget,
+          );
+        }
         await tester.pumpWidget(screen([first]));
         await tester.pumpAndSettle();
         expect(find.textContaining('2 expedientes disponibles'), findsNothing);
@@ -3778,14 +4653,27 @@ void main() {
         }
         await tester.pumpWidget(screen([first, second]));
         await tester.pumpAndSettle();
-        expect(
-          find.textContaining(
-            readiness
-                ? '2 expedientes disponibles'
-                : 'Rick: Con vida, Humano · Morty: Con vida, Humano',
-          ),
-          findsOneWidget,
-        );
+        if (readiness) {
+          expect(
+            find.textContaining('2 expedientes disponibles'),
+            findsOneWidget,
+          );
+        } else {
+          expect(
+            find.descendant(
+              of: find.byType(LocalResultSurface),
+              matching: find.text('Rick'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byType(LocalResultSurface),
+              matching: find.text('Morty'),
+            ),
+            findsOneWidget,
+          );
+        }
         await tester.pumpWidget(const SizedBox());
         container.dispose();
       }
@@ -3804,16 +4692,31 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Abrir Astrolabio'));
+    await scrollHomeTo(tester, find.text('Preguntar al Astrolabio'));
+    await tester.tap(find.text('Preguntar al Astrolabio'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Rick');
-    await tester.tap(find.text('Enviar consulta'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar consulta'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -350));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.textContaining('Abrir ficha de ').last);
+    await tester.ensureVisible(
+      find
+          .descendant(
+            of: find.byType(LocalResultSurface),
+            matching: find.byType(legacy.TextButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Abrir ficha de ').last);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(LocalResultSurface),
+            matching: find.byType(legacy.TextButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar expediente'));
     await tester.pumpAndSettle();

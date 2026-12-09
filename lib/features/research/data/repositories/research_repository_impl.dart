@@ -18,7 +18,8 @@ import '../../domain/repositories/portrait_repository.dart';
 import '../data_sources/research_data_sources.dart';
 import '../dto/character_dto.dart';
 
-class CatalogRepositoryImpl implements CatalogRepository {
+class CatalogRepositoryImpl
+    implements CatalogRepository, AbortableCatalogRepository {
   const CatalogRepositoryImpl(this.source);
   final CatalogDataSource source;
   Future<Either<Failure, T>> _map<T>(Future<T> Function() action) async {
@@ -44,16 +45,27 @@ class CatalogRepositoryImpl implements CatalogRepository {
     String query,
     String status,
     int page,
+  ) => searchAbortable(query, status, page, null);
+  @override
+  Future<Either<Failure, CatalogPage>> searchAbortable(
+    String query,
+    String status,
+    int page,
+    Future<void>? abort,
   ) => _map(() async {
-    final result = await source.search(query, status, page);
+    final result = await source.search(query, status, page, abort: abort);
     return CatalogPage(
       characters: result.characters.map((dto) => dto.toEntity()).toList(),
       hasNext: result.hasNext,
     );
   });
   @override
-  Future<Either<Failure, Character>> get(int id) =>
-      _map(() async => (await source.get(id)).toEntity());
+  Future<Either<Failure, Character>> get(int id) => getAbortable(id, null);
+  @override
+  Future<Either<Failure, Character>> getAbortable(
+    int id,
+    Future<void>? abort,
+  ) => _map(() async => (await source.get(id, abort: abort)).toEntity());
 }
 
 class LocalRepositoryImpl

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="finding_photo_progress">Preparando foto…</string>
+    <string name="finding_photo_cancel">Cancelar</string>
+    <string name="finding_photo_cancel_failed">No se pudo cancelar. Vuelve a intentarlo.</string>
+</resources>

@@ -14,10 +14,12 @@ class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({
     super.key,
     required this.onContinue,
+    this.onCopilot,
     required this.onNavigate,
     required this.onOpen,
   });
   final VoidCallback onContinue;
+  final VoidCallback? onCopilot;
   final void Function(int) onNavigate;
   final void Function(Character) onOpen;
 
@@ -126,8 +128,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
           const SizedBox(height: 18),
           if (saved.isEmpty) ...[
-            AtlasMap(characters: const [], onOpen: widget.onOpen),
-            const SizedBox(height: 12),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -163,10 +163,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   if (entry.atlasSlot != null)
                     entry.character.id: entry.atlasSlot!,
               },
-              portraitReadyIds: entries
-                  .where((d) => d.hasPortrait)
-                  .map((d) => d.character.id)
-                  .toSet(),
               onOpen: (character) {
                 setState(() => selectedId = character.id);
                 widget.onOpen(character);
@@ -185,6 +181,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               label: Text('Ver todos en Archivo (${saved.length})'),
             ),
           ],
+          if (widget.onCopilot != null)
+            TextButton.icon(
+              onPressed: widget.onCopilot,
+              icon: const Icon(Icons.auto_awesome_outlined),
+              label: const Text('Preguntar al Astrolabio'),
+            ),
           if (state?.profile?.lastId != null) ...[
             const SizedBox(height: 12),
             if (lastSaved != null)

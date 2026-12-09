@@ -16,11 +16,13 @@ class CopilotRequest {
     this.name = '',
     this.secondName = '',
     this.status = '',
+    this.statusQuestion = false,
   });
   final CopilotIntent intent;
   final String name;
   final String secondName;
   final String status;
+  final bool statusQuestion;
 }
 
 class InterpretCopilot {
@@ -48,6 +50,21 @@ class InterpretCopilot {
     if (RegExp(
       r'\b(mi|mis|telefono|celular|perfil|nota|notas|guardados|expedientes|usuario|direccion|correo)\b',
     ).hasMatch(normalized)) {
+      return const CopilotRequest(CopilotIntent.unsupported);
+    }
+    final statusQuestion = RegExp(
+      r'^(?:(?:dime si )?esta (?:vivo|viva|muerto|muerta|fallecido|fallecida) (.+?)|(.+?) esta (?:vivo|viva|muerto|muerta|fallecido|fallecida)|cual es el estado de (.+?))[?.!]*$',
+    ).firstMatch(normalized);
+    if (statusQuestion != null) {
+      final name =
+          (statusQuestion[1] ?? statusQuestion[2] ?? statusQuestion[3])!.trim();
+      if (_validName(name)) {
+        return CopilotRequest(
+          CopilotIntent.searchPublic,
+          name: name,
+          statusQuestion: true,
+        );
+      }
       return const CopilotRequest(CopilotIntent.unsupported);
     }
     final compare = RegExp(

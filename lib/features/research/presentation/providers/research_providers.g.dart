@@ -46,7 +46,7 @@ final class LocalRepositoryProvider
   }
 }
 
-String _$localRepositoryHash() => r'84be16b8c823a74fdee2ce024b6c9878e7b7bad8';
+String _$localRepositoryHash() => r'ad668a9caf7ed84538b482adc427b40bc4aea512';
 
 @ProviderFor(catalogRepository)
 final catalogRepositoryProvider = CatalogRepositoryProvider._();

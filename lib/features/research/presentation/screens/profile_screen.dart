@@ -12,11 +12,9 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = ref.watch(
-      researchControllerProvider.select(
-        (s) => (s.value?.profile, s.value?.saved.length ?? 0),
-      ),
+      researchControllerProvider.select((s) => s.value?.profile),
     );
-    final profile = model.$1, savedCount = model.$2;
+    final profile = model;
     return ListView(
       padding: iosScrollPadding(
         context,
@@ -37,11 +35,6 @@ class ProfileScreen extends ConsumerWidget {
               Text(
                 profile == null ? '' : maskPhone(profile.phone),
                 style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '$savedCount ${savedCount == 1 ? 'expediente guardado' : 'expedientes guardados'} en este dispositivo',
-                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
           ),

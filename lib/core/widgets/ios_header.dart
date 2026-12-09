@@ -39,6 +39,7 @@ class IosHeader extends StatelessWidget {
                   ),
           ),
           GlassAppBar(
+            surfaceStyle: GlassAppBarSurfaceStyle.transparent,
             title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
             leading: leading,
             actions: trailing == null ? null : [trailing!],

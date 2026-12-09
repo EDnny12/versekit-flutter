@@ -40,20 +40,39 @@ Widget researchEmpty(
   BuildContext context,
   String title,
   String message,
-  String action,
-  VoidCallback onTap,
-) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 30),
-  child: Column(
-    children: [
-      const Icon(Icons.radar, size: 40),
-      const SizedBox(height: 12),
-      Text(title, style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 8),
-      Text(message, textAlign: TextAlign.center),
-      const SizedBox(height: 14),
-      TextButton(onPressed: onTap, child: Text(action)),
-    ],
+  String? action,
+  VoidCallback? onTap, {
+  IconData icon = Icons.radar,
+}) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 12),
+  child: Card(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: Icon(
+              icon,
+              size: 36,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center),
+          if (action != null && onTap != null) ...[
+            const SizedBox(height: 12),
+            TextButton(onPressed: onTap, child: Text(action)),
+          ],
+        ],
+      ),
+    ),
   ),
 );
 Widget characterTile(
@@ -101,6 +120,7 @@ class ResearchSearchField extends StatelessWidget {
           child: TextField(
             controller: controller,
             focusNode: focusNode,
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
             onChanged: onChanged,
             onSubmitted: (_) => onSubmitted?.call(),
             textInputAction: TextInputAction.search,

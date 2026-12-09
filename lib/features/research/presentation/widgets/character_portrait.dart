@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,17 @@ import 'package:material_ui/material_ui.dart';
 import '../providers/composition_providers.dart';
 import '../providers/portrait_provider.dart';
 import '../providers/research_providers.dart';
+
+final _cachedPortraitBytesProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>((ref, url) async {
+      try {
+        final cached = await CachedNetworkImageProvider.defaultCacheManager
+            .getFileFromCache(url);
+        return await cached?.file.readAsBytes();
+      } catch (_) {
+        return null;
+      }
+    });
 
 class CharacterPortrait extends ConsumerWidget {
   const CharacterPortrait({
@@ -61,28 +74,27 @@ class CharacterPortrait extends ConsumerWidget {
         child: Icon(Icons.person_outline),
       ),
     );
-    if (bytes != null) {
-      return Image.memory(
-        bytes,
-        width: width,
-        height: height,
-        fit: BoxFit.cover,
-        cacheWidth: decodeWidth,
-        cacheHeight: decodeHeight,
-        errorBuilder: (_, _, _) => placeholder(),
-      );
-    }
+    Widget image(Uint8List data) => Image.memory(
+      data,
+      width: width,
+      height: height,
+      fit: BoxFit.cover,
+      cacheWidth: decodeWidth,
+      cacheHeight: decodeHeight,
+      errorBuilder: (_, _, _) => placeholder(),
+    );
+    if (bytes != null) return image(bytes);
+    if (characterId <= 0) return placeholder();
+    final url = Uri.https(
+      'rickandmortyapi.com',
+      '/api/character/avatar/$characterId.jpeg',
+    ).toString();
     if (ref.watch(publicConnectionProvider) == ConnectivityState.offline) {
-      return placeholder();
-    }
-    if (characterId <= 0) {
-      return placeholder();
+      final cached = ref.watch(_cachedPortraitBytesProvider(url)).value;
+      return cached == null ? placeholder() : image(cached);
     }
     return CachedNetworkImage(
-      imageUrl: Uri.https(
-        'rickandmortyapi.com',
-        '/api/character/avatar/$characterId.jpeg',
-      ).toString(),
+      imageUrl: url,
       width: width,
       height: height,
       fit: BoxFit.cover,

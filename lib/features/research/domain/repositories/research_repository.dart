@@ -13,6 +13,17 @@ abstract interface class CatalogRepository {
   Future<Either<Failure, Character>> get(int id);
 }
 
+/// Optional transport cancellation for repositories that support it.
+abstract interface class AbortableCatalogRepository {
+  Future<Either<Failure, CatalogPage>> searchAbortable(
+    String query,
+    String status,
+    int page,
+    Future<void>? abort,
+  );
+  Future<Either<Failure, Character>> getAbortable(int id, Future<void>? abort);
+}
+
 abstract interface class LocalRepository {
   Future<Either<Failure, Profile?>> activeProfile();
   Future<Either<Failure, Profile>> signIn(String phone);

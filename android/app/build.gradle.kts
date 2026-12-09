@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "com.ednny.versekit"
     compileSdk = flutter.compileSdkVersion
+    useLibrary("android.test.runner")
+    useLibrary("android.test.base")
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -19,6 +21,7 @@ android {
         applicationId = "com.ednny.versekit"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
+        testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -49,6 +52,9 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.activity:activity:1.13.0")
+    implementation("androidx.core:core:1.18.0")
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }

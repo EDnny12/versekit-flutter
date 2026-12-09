@@ -1,7 +1,8 @@
-import '../../../../core/widgets/ios_header.dart';
+import '../../../../core/widgets/adaptive_loading_indicator.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../providers/research_providers.dart';
 import '../widgets/research_content.dart';
@@ -15,12 +16,14 @@ class ExploreScreen extends ConsumerStatefulWidget {
     required this.scrollController,
     required this.onQueryChanged,
     required this.onSearch,
+    this.onCompactCopilot,
   });
   final void Function(Character) onOpen;
   final FocusNode? focusNode;
   final ScrollController scrollController;
   final void Function(String) onQueryChanged;
   final Future<void> Function({bool next}) onSearch;
+  final VoidCallback? onCompactCopilot;
   @override
   ConsumerState<ExploreScreen> createState() => _ExploreScreenState();
 }
@@ -91,7 +94,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         }
       });
     }
-    return RefreshIndicator(
+    return RefreshIndicator.adaptive(
       onRefresh: () => widget.onSearch(),
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
@@ -100,8 +103,12 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           }
           if (!resettingScroll &&
               !requestedThisGesture &&
-              (notification is ScrollUpdateNotification ||
-                  notification is OverscrollNotification) &&
+              ((notification is ScrollUpdateNotification &&
+                      (notification.scrollDelta ?? 0) > 0 &&
+                      notification.metrics.pixels >
+                          notification.metrics.minScrollExtent) ||
+                  (notification is OverscrollNotification &&
+                      notification.overscroll > 0)) &&
               notification.depth == 0 &&
               notification.metrics.extentAfter < 400 &&
               hasNext &&
@@ -133,34 +140,9 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                24 +
-                    (Theme.of(context).platform == TargetPlatform.iOS
-                        ? MediaQuery.paddingOf(context).top +
-                              iosToolbarHeight(context)
-                        : 0),
-                20,
-                32,
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               sliver: SliverList.list(
                 children: [
-                  Text(
-                    'VERSE EXPLORER',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
-                      letterSpacing: 2,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Explorar',
-                    style: Theme.of(context).textTheme.headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 22),
                   ResearchSearchField(
                     key: ValueKey('search-$profileId'),
                     controller: input,
@@ -170,16 +152,29 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     onSubmitted: () => widget.onSearch(),
                   ),
                   const SizedBox(height: 12),
-                  StatusFilter(
-                    value: status,
-                    onChanged: (value) {
-                      controller.setStatus(value);
-                      widget.onSearch();
-                    },
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      StatusFilter(
+                        value: status,
+                        onChanged: (value) {
+                          controller.setStatus(value);
+                          widget.onSearch();
+                        },
+                      ),
+                      if (widget.onCompactCopilot != null)
+                        TextButton.icon(
+                          onPressed: widget.onCompactCopilot,
+                          icon: const Icon(Icons.auto_awesome_outlined),
+                          label: const Text('Preguntar al Astrolabio'),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 8),
                   if (loading)
-                    const Center(child: CircularProgressIndicator())
+                    const Center(child: AdaptiveLoadingIndicator())
                   else if (error)
                     researchEmpty(
                       context,
@@ -187,6 +182,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                       'Comprueba tu conexión o abre tus expedientes guardados.',
                       'Reintentar',
                       () => widget.onSearch(),
+                      icon: Icons.cloud_off_outlined,
                     )
                   else if (results.isEmpty)
                     researchEmpty(
@@ -199,14 +195,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                         controller.setStatus('');
                         widget.onSearch();
                       },
-                    )
-                  else ...[
-                    Text(
-                      '${results.length} ${results.length == 1 ? 'personaje cargado' : 'personajes cargados'}',
-                      style: Theme.of(context).textTheme.labelMedium,
+                      icon: Icons.search_off,
                     ),
-                    const SizedBox(height: 8),
-                  ],
                 ],
               ),
             ),
@@ -229,9 +219,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Center(
                     child: moreLoading
-                        ? Semantics(
+                        ? const AdaptiveLoadingIndicator(
                             label: 'Cargando más personajes',
-                            child: const CircularProgressIndicator(),
                           )
                         : OutlinedButton(
                             onPressed: () => widget.onSearch(next: true),
@@ -252,6 +241,101 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class ResourceSelector extends StatelessWidget {
+  const ResourceSelector({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+  final String value;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    const values = ['character', 'episode', 'location'];
+    const labels = ['Personajes', 'Episodios', 'Ubicaciones'];
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final style = ios
+        ? const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)
+        : Theme.of(context).textTheme.labelLarge!;
+    final scaler = MediaQuery.textScalerOf(context);
+    final maxLabelWidth = labels
+        .map((label) {
+          final painter = TextPainter(
+            text: TextSpan(text: label, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width;
+        })
+        .reduce((a, b) => a > b ? a : b);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (maxLabelWidth + 24) * labels.length;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: width > constraints.maxWidth ? width : constraints.maxWidth,
+            child: ios && width <= constraints.maxWidth
+                ? GlassSegmentedControl(
+                    segments: const [
+                      GlassSegment(label: 'Personajes'),
+                      GlassSegment(label: 'Episodios'),
+                      GlassSegment(label: 'Ubicaciones'),
+                    ],
+                    selectedIndex: values.indexOf(value),
+                    onSegmentSelected: (index) => onChanged(values[index]),
+                    selectedTextStyle: style,
+                    unselectedTextStyle: style,
+                    height: (scaler.scale(13) + 24).clamp(
+                      44.0,
+                      double.infinity,
+                    ),
+                  )
+                : Row(
+                    children: [
+                      for (var index = 0; index < values.length; index++)
+                        Expanded(
+                          child: MergeSemantics(
+                            child: Semantics(
+                              selected: value == values[index],
+                              child: TextButton(
+                                onPressed: () => onChanged(values[index]),
+                                style: TextButton.styleFrom(
+                                  backgroundColor: value == values[index]
+                                      ? Theme.of(context)
+                                            .colorScheme
+                                            .secondaryContainer
+                                      : null,
+                                  foregroundColor: value == values[index]
+                                      ? Theme.of(context)
+                                            .colorScheme
+                                            .onSecondaryContainer
+                                      : Theme.of(context).colorScheme.onSurface,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 12,
+                                  ),
+                                ),
+                                child: Text(
+                                  labels[index],
+                                  maxLines: 1,
+                                  softWrap: false,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        );
+      },
     );
   }
 }

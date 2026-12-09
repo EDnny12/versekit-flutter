@@ -9,6 +9,7 @@ import 'package:versekit/core/errors/failure.dart';
 import 'package:versekit/core/widgets/ios_header.dart';
 import 'package:versekit/features/research/domain/entities/research_models.dart';
 import 'package:versekit/features/research/presentation/providers/research_providers.dart';
+import 'package:versekit/features/research/presentation/screens/explore_screen.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../test/research_controller_test.dart' as fakes;
@@ -66,31 +67,37 @@ void main() {
     await tester.pumpAndSettle();
     final scroll = find.byKey(const ValueKey('explore-scroll'));
     expect(scroll, findsOneWidget);
-    final heading = find.text('VERSE EXPLORER');
+    final heading = find.byType(ResourceSelector);
     final initialY = tester.getTopLeft(heading).dy;
     final controller = tester.widget<CustomScrollView>(scroll).controller!;
     controller.jumpTo(90);
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(heading).dy, lessThan(initialY - 50));
-    expect(tester.getTopLeft(heading).dy, lessThan(media.padding.top + 44));
+    expect(tester.getTopLeft(heading).dy, initialY);
     await tester.scrollUntilVisible(
       find.text('Rick'),
       200,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find
+          .descendant(of: scroll, matching: find.byType(Scrollable))
+          .first,
     );
+    final catalogOffset = controller.offset;
     await tester.tap(find.text('Rick'));
     await tester.pumpAndSettle();
     expect(find.text('Ficha de investigación'), findsOneWidget);
     await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('explore-scroll')), findsOneWidget);
+    expect(controller.offset, catalogOffset);
     await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
     expect(find.byType(IosHeader), findsWidgets);
     expect(find.text('Cambiar de investigador'), findsOneWidget);
     await tester.tap(find.byTooltip('Atrás'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Abrir Astrolabio'));
+    expect(controller.offset, catalogOffset);
+    controller.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Preguntar al Astrolabio'));
     await tester.pumpAndSettle();
     expect(find.byType(IosHeader), findsWidgets);
     expect(find.text('Consulta de investigación'), findsOneWidget);
@@ -119,11 +126,7 @@ void main() {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final label in [
-                      'Buscar personajes',
-                      'Abrir Astrolabio',
-                      'Perfil',
-                    ])
+                    for (final label in ['Perfil'])
                       IconButton(
                         tooltip: label,
                         constraints: const BoxConstraints(
@@ -143,7 +146,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final title = tester.getRect(find.text('VerseKit'));
-    for (final label in ['Buscar personajes', 'Abrir Astrolabio', 'Perfil']) {
+    for (final label in ['Perfil']) {
       final rect = tester.getRect(find.byTooltip(label));
       expect(rect.width, greaterThanOrEqualTo(44));
       expect(rect.height, greaterThanOrEqualTo(44));

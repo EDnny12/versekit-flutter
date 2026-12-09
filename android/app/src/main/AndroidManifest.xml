@@ -1,9 +1,30 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="VerseKit"
         android:name="${applicationName}"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".FindingPhotoActivity"
+            android:exported="false"
+            android:theme="@style/FindingPhotoTheme" />
+        <service
+            android:name=".FindingPhotoCopyService"
+            android:exported="false"
+            android:process=":finding_photo_copy" />
+        <provider
+            android:name=".FindingPhotoFileProvider"
+            android:authorities="${applicationId}.finding-photo"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/finding_photo_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"

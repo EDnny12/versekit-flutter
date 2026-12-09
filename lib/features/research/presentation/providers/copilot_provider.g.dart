@@ -107,7 +107,7 @@ final class CopilotControllerProvider
   }
 }
 
-String _$copilotControllerHash() => r'6f2df5707607aa8eba19d0a3fa66be36bd69091e';
+String _$copilotControllerHash() => r'124672f241d5c143998e687754e1c00622dc4add';
 
 final class CopilotControllerFamily extends $Family
     with

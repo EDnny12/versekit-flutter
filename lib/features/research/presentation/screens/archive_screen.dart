@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/ios_header.dart';
 import '../providers/research_providers.dart';
+import 'findings_screen.dart';
 import '../widgets/research_content.dart';
 import '../../domain/entities/character.dart';
 
@@ -28,29 +29,11 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   }
 
   String status = '';
-  String order = 'recent';
   @override
   Widget build(BuildContext context) {
     final saved = ref.watch(
       researchControllerProvider.select((s) => s.value?.saved ?? const []),
     );
-    Widget tile(Character c) {
-      final dossier = saved.firstWhere((d) => d.character.id == c.id);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          characterTile(context, c, saved, widget.onOpen),
-          Padding(
-            padding: const EdgeInsets.only(left: 16, bottom: 6),
-            child: Text(
-              dossier.hasPortrait
-                  ? 'Texto y retrato sin conexión'
-                  : 'Texto sin conexión · retrato pendiente',
-            ),
-          ),
-        ],
-      );
-    }
 
     final filtered = saved
         .where(
@@ -62,57 +45,67 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           (e) => status.isEmpty || e.character.status.toLowerCase() == status,
         )
         .toList();
-    if (order == 'name') {
-      filtered.sort(
-        (a, b) => a.character.name.toLowerCase().compareTo(
-          b.character.name.toLowerCase(),
-        ),
-      );
-    } else {
-      filtered.sort((a, b) => b.savedAt.compareTo(a.savedAt));
-    }
+    filtered.sort((a, b) => b.savedAt.compareTo(a.savedAt));
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'TU COLECCIÓN',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: Theme.of(context).colorScheme.primary,
-            letterSpacing: 1.5,
-          ),
-        ),
-        const SizedBox(height: 8),
         Text(
           'Archivo',
           style: Theme.of(context).textTheme.headlineMedium
               ?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
-        Text(
-          '${saved.length} ${saved.length == 1 ? 'ficha guardada' : 'fichas guardadas'} en este dispositivo. Texto disponible sin conexión · ${saved.where((d) => d.hasPortrait).length} con retrato guardado.',
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.location_on_outlined),
+            title: const Text('Hallazgos'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              final controller = ref.read(researchControllerProvider.notifier);
+              final profile = ref
+                  .read(researchControllerProvider)
+                  .value
+                  ?.profile;
+              if (profile == null ||
+                  !controller.effectsAllowed(
+                    controller.effectEpoch,
+                    profile.id,
+                  )) {
+                return;
+              }
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => FindingsScreen(
+                    profile: profile.id,
+                    epoch: controller.effectEpoch,
+                  ),
+                ),
+              );
+            },
+          ),
         ),
-        const SizedBox(height: 16),
-        ResearchSearchField(
-          controller: input,
-          label: 'Buscar en expedientes',
-          onChanged: (v) => setState(() => localQuery = v),
-        ),
-        const SizedBox(height: 12),
-        StatusFilter(
-          value: status,
-          onChanged: (value) => setState(() => status = value),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: order,
-          decoration: const InputDecoration(labelText: 'Ordenar por'),
-          items: const [
-            DropdownMenuItem(value: 'recent', child: Text('Más recientes')),
-            DropdownMenuItem(value: 'name', child: Text('Nombre')),
-          ],
-          onChanged: (value) => setState(() => order = value ?? 'recent'),
-        ),
-        const SizedBox(height: 16),
+        if (saved.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          ResearchSearchField(
+            controller: input,
+            label: 'Buscar en expedientes',
+            onChanged: (v) => setState(() => localQuery = v),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              StatusFilter(
+                value: status,
+                onChanged: (value) => setState(() => status = value),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
       ],
     );
     return ListView.builder(
@@ -139,9 +132,15 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                     localQuery = '';
                     status = '';
                   }),
+            icon: saved.isEmpty ? Icons.bookmark_border : Icons.search_off,
           );
         }
-        return tile(filtered[index - 1].character);
+        return characterTile(
+          context,
+          filtered[index - 1].character,
+          saved,
+          widget.onOpen,
+        );
       },
     );
   }

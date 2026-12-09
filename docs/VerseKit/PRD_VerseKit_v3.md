@@ -34,7 +34,7 @@ No es un catálogo de Rick and Morty con favoritos y un chat añadido por moda. 
 
 ## 2. Fuente de verdad, alcance y prioridades
 
-El PDF original `RetoFlutter.pdf` prevalece sobre este PRD ante cualquier conflicto. Exige Flutter/Dart, API pública indicada, identificación por celular (verificación simulable), base de datos local para información conservada, recuperación offline y cuatro entregables: repositorio Git, APK Android, README y `PLAN_DE_TRABAJO.md`. También describe continuidad, aislamiento de investigadores, búsqueda por nombre y claridad ante fallos. Episodios y ubicaciones son datos del dominio, pero no exige catálogos independientes de ambos.
+El PDF original `Reto_Tecnico_Flutter_Exploradores_del_Multiverso_Integral.pdf` prevalece sobre este PRD ante cualquier conflicto. Exige Flutter/Dart, API pública indicada, identificación por celular (verificación simulable), base de datos local para información conservada, recuperación offline y cuatro entregables: repositorio Git, APK Android, README y `PLAN_DE_TRABAJO.md`. También describe continuidad, aislamiento de investigadores, búsqueda por nombre y claridad ante fallos. El núcleo también comprende la consulta de episodios y ubicaciones, y el registro de hallazgos con personaje, fecha, ubicación del dispositivo y evidencia fotográfica disponible sin conexión.
 
 - **P0 / imprescindible:** satisface el reto; debe funcionar sin credenciales de IA, backend propio ni servicios de pago.
 - **P1 / diferenciador recomendado:** aumenta valor directo y debe incorporarse tras verificar P0. Puede recortarse si amenaza la entrega.
@@ -100,25 +100,25 @@ Navegación sugerida: **Inicio · Explorar · Copilot · Expedientes · Perfil**
 
 ### S04. Ficha de investigación (F03–F05)
 
-- Datos mínimos: nombre, retrato si disponible, ID, estado, especie, tipo si existe, género, origen y ubicación actual conocida. Mostrar participación en episodios mediante los datos disponibles; nombres/detalles de episodios son mejora opcional. Si se muestran como parte de un expediente descargado, distinguir claramente lo que se guardó de lo que requiere internet.
+- Datos mínimos visibles: nombre, retrato si disponible, estado, especie, tipo si existe, género, origen y ubicación actual conocida. El ID se reserva para identificar el registro internamente. La participación en episodios puede resumirse con un conteo. Los nombres y detalles son opcionales. Si se muestran como parte de un expediente descargado, distinguir claramente lo que se guardó de lo que requiere internet.
 - Mostrar valores desconocidos como «Desconocido» o «No disponible», sin inventar datos.
 - Acción principal «Guardar expediente» / «Quitar expediente». Confirmar el guardado solo cuando la persistencia haya terminado correctamente. Evitar duplicados y acciones repetidas durante una operación en curso.
-- Mostrar disponibilidad offline y fecha de última actualización de la copia guardada, no confundirla con la fecha del personaje en la API.
-- Conservar retratos de los expedientes como mejora de alto valor: almacenamiento persistente, no una simple caché evictable. Si la descarga falla, mantener el texto guardado, usar placeholder y mostrar «Datos disponibles · imagen no descargada»; permitir reintentar cuando sea viable.
+- Los expedientes guardados permanecen consultables sin conexión. La sección «Expediente» presenta la acción de guardar o quitar y, cuando aporte contexto, la fecha de guardado.
+- Conservar retratos de los expedientes como mejora de alto valor: almacenamiento persistente, no una simple caché evictable. Si la descarga falla, mantener la ficha guardada y usar una imagen en caché o un placeholder sin interrumpir la consulta.
 - Si una ficha guardada se abre offline, todos los datos básicos conservados deben ser legibles. Si se actualiza remotamente, no destruir la última copia válida ante un error.
 
 ### S05. Expedientes / Modo expedición (F04–F05, F08)
 
-- Biblioteca personal persistente, con número de expedientes, búsqueda local por nombre, filtro de estado si está disponible en Explorador y acceso al detalle.
+- Biblioteca personal persistente con búsqueda local por nombre, filtro de estado si está disponible en Explorador y acceso al detalle.
 - Funciona con y sin conexión. No requiere llamada remota para consultar ni quitar un expediente. El cambio de conectividad no debe vaciar la pantalla.
 - El modo expedición representa la disponibilidad local, no necesariamente un interruptor global: puede activarse automáticamente al fallar el acceso remoto y estar siempre accesible desde la biblioteca.
-- Indicador de preparación calculado con datos reales: cantidad de fichas con campos esenciales persistidos; informar de imágenes pendientes por separado. Cero expedientes no equivale a «misión lista».
+- Los datos y retratos guardados permanecen disponibles sin conexión; las consultas explícitas de preparación usan datos reales y distinguen imágenes pendientes. Cero expedientes no equivale a «misión lista».
 - Mensaje vacío que explica cómo conservar el primer personaje. Quitar un expediente solo afecta al perfil activo; permitir deshacer o confirmar según UX.
 - Opcional: notas privadas de investigación, persistentes por perfil/personaje, editables offline. No se envían al proveedor de IA.
 
 ### S06. Perfil / cambio de investigador (F02, F06)
 
-- Mostrar identidad enmascarada, número de expedientes y opción de cambiar de investigador o cerrar sesión.
+- Mostrar identidad enmascarada y opción de cambiar de investigador o cerrar sesión.
 - Cambio mediante nueva identificación simulada, o selector de perfiles previamente creados con verificación simulada y explicación de sus límites.
 - Cerrar cualquier superficie Copilot anterior y cancelar/ignorar respuestas asíncronas del perfil anterior. No mostrar ni durante un instante sus búsquedas, historial, notas o expedientes.
 - Guardar contexto individual: última búsqueda, filtros y último elemento consultado cuando corresponda. Restaurar al volver al mismo perfil, con un fallback claro si el destino ya no existe.

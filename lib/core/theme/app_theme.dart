@@ -13,6 +13,16 @@ ThemeData get verseKitTheme => ThemeData(
         ? StyleVariant.material3Expressive
         : StyleVariant.material3,
   ),
+  filledButtonTheme: FilledButtonThemeData(
+    style: FilledButton.styleFrom(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+  ),
+  outlinedButtonTheme: OutlinedButtonThemeData(
+    style: OutlinedButton.styleFrom(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+  ),
   brightness: Brightness.dark,
   colorScheme: ColorScheme.fromSeed(
     seedColor: const Color(0xff9ce8d0),

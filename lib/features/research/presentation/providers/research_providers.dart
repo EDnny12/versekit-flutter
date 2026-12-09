@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../core/errors/failure.dart';
 import '../../data/data_sources/research_data_sources.dart';
 import '../../data/repositories/research_repository_impl.dart';
+import '../../data/repositories/findings_repository_impl.dart';
 import '../../domain/entities/character.dart';
 import '../../domain/entities/research_models.dart';
 import '../../domain/repositories/research_repository.dart';
@@ -21,11 +23,7 @@ Duration? noRetry(int retryCount, Object error) => null;
 @Riverpod(keepAlive: true, retry: noRetry)
 Future<LocalRepository> localRepository(Ref ref) async {
   final source = await LocalDataSource.open();
-  if (!ref.mounted) {
-    await source.db.close();
-    throw StateError('Storage provider disposed while opening');
-  }
-  ref.onDispose(source.db.close);
+  if (Platform.isAndroid) FindingDeviceImpl.enableRetirement(source);
   return LocalRepositoryImpl(source);
 }
 
@@ -106,6 +104,21 @@ class ResearchController extends _$ResearchController {
   Future<void> _openWrites = Future.value();
   Future<void> _dossierTail = Future.value();
   int _dossierRevision = 0;
+  Completer<void>? _searchAbort;
+  final _characterAborts = <Completer<void>>{};
+
+  void _cancelSearch() {
+    final abort = _searchAbort;
+    _searchAbort = null;
+    if (abort != null && !abort.isCompleted) abort.complete();
+  }
+
+  void _cancelCharacters() {
+    for (final abort in _characterAborts.toList()) {
+      if (!abort.isCompleted) abort.complete();
+    }
+    _characterAborts.clear();
+  }
 
   int get effectEpoch => _effectEpoch;
 
@@ -127,6 +140,8 @@ class ResearchController extends _$ResearchController {
     ref.watch(searchCatalogUseCaseProvider);
     ref.watch(getCharacterUseCaseProvider);
     ref.onDispose(() {
+      _cancelSearch();
+      _cancelCharacters();
       _revision++;
       _searchRevision++;
       _criteriaRevision++;
@@ -217,6 +232,8 @@ class ResearchController extends _$ResearchController {
       if (obsolete || !capturedRef.mounted || revision != _revision) return;
       (await signOut.execute()).fold((f) => throw f, (_) {});
       if (!obsolete && capturedRef.mounted && revision == _revision) {
+        _cancelSearch();
+        _cancelCharacters();
         ++_revision;
         ++_searchRevision;
         state = const AsyncData(ResearchState(starting: false));
@@ -238,6 +255,7 @@ class ResearchController extends _$ResearchController {
     final current = state.value;
     if (current != null && !current.signingOut) {
       ++_searchRevision;
+      _cancelSearch();
       ++_criteriaRevision;
       state = AsyncData(
         current.copyWith(
@@ -254,6 +272,7 @@ class ResearchController extends _$ResearchController {
     final current = state.value;
     if (current != null && !current.signingOut) {
       ++_searchRevision;
+      _cancelSearch();
       ++_criteriaRevision;
       state = AsyncData(
         current.copyWith(
@@ -270,10 +289,16 @@ class ResearchController extends _$ResearchController {
     final current = state.value;
     if (current?.profile == null ||
         current!.signingOut ||
-        (next && (!current.hasNext || current.moreLoading))) {
+        (next &&
+            (!current.hasNext ||
+                current.moreLoading ||
+                current.loading ||
+                current.error))) {
       return;
     }
     final capturedRef = ref;
+    _cancelSearch();
+    final abort = _searchAbort = Completer<void>();
     var obsolete = false;
     void invalidate() => obsolete = true;
     final removeDispose = capturedRef.onDispose(invalidate);
@@ -290,6 +315,8 @@ class ResearchController extends _$ResearchController {
         moreLoading: next,
         error: false,
         moreError: false,
+        hasNext: next ? current.hasNext : false,
+        page: next ? current.page : 1,
       ),
     );
     try {
@@ -326,7 +353,12 @@ class ResearchController extends _$ResearchController {
           );
         }
       }
-      final result = await searchCatalog.execute(query, status, target);
+      final result = await searchCatalog.execute(
+        query,
+        status,
+        target,
+        abort: abort.future,
+      );
       if (obsolete ||
           !capturedRef.mounted ||
           rev != _revision ||
@@ -360,6 +392,7 @@ class ResearchController extends _$ResearchController {
         ),
       );
     } finally {
+      if (identical(_searchAbort, abort)) _searchAbort = null;
       removeDispose();
     }
   }
@@ -410,16 +443,22 @@ class ResearchController extends _$ResearchController {
   Future<Character?> getCharacter(int id) async {
     final capturedRef = ref, revision = _revision;
     var obsolete = false;
-    final removeDispose = capturedRef.onDispose(() => obsolete = true);
+    final abort = Completer<void>();
+    _characterAborts.add(abort);
+    final removeDispose = capturedRef.onDispose(() {
+      obsolete = true;
+      if (!abort.isCompleted) abort.complete();
+    });
     try {
       final result = await capturedRef
           .read(getCharacterUseCaseProvider)
-          .execute(id);
+          .execute(id, abort: abort.future);
       if (obsolete || !capturedRef.mounted || revision != _revision) {
         return null;
       }
       return result.fold<Character?>((f) => throw f, (c) => c);
     } finally {
+      _characterAborts.remove(abort);
       removeDispose();
     }
   }

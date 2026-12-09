@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:another_flushbar/flushbar.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ios_header.dart';
+
 /// Owns a passive overlay entry without adding a route to the navigator.
 class LocalNotice {
   OverlayEntry? _entry;
@@ -20,10 +22,13 @@ class LocalNotice {
         MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.reduceMotionOf(context);
     final colors = Theme.of(context).colorScheme;
+    final toolbarInset = Theme.of(context).platform == TargetPlatform.iOS
+        ? iosToolbarHeight(context)
+        : 0.0;
     final messages = List<String>.of(_messages);
     _entry = OverlayEntry(
       builder: (context) => Positioned(
-        top: MediaQuery.paddingOf(context).top + 12,
+        top: MediaQuery.paddingOf(context).top + toolbarInset + 12,
         left: 16,
         right: 16,
         child: IgnorePointer(

@@ -1,3 +1,5 @@
+import '../../../../core/widgets/adaptive_loading_indicator.dart';
+
 import 'dart:async';
 
 import '../../../../core/errors/failure.dart';
@@ -10,6 +12,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/research_providers.dart';
+import '../providers/findings_provider.dart';
 import '../providers/copilot_provider.dart';
 import '../../domain/entities/research_models.dart';
 import '../../domain/entities/character.dart';
@@ -19,8 +22,10 @@ import 'login_screen.dart';
 import 'detail_screen.dart';
 import 'home_screen.dart';
 import 'explore_screen.dart';
+import 'resources_screen.dart';
 import 'archive_screen.dart';
 import 'profile_screen.dart';
+import 'findings_screen.dart';
 
 class ResearchApp extends ConsumerStatefulWidget {
   const ResearchApp({super.key});
@@ -32,10 +37,17 @@ int _nextCopilotRouteId = 0;
 
 class _ResearchAppState extends ConsumerState<ResearchApp> {
   int tab = 0;
+  String resource = 'character';
   Timer? debounce;
   final searchFocus = FocusNode();
   final exploreScroll = ScrollController();
   final _notice = LocalNotice();
+  bool _openingRecovery = false;
+  bool _recoveryDismissFailed = false;
+  bool _dismissingRecovery = false;
+  bool _resolvingPhotoRecovery = false;
+  bool _photoRecoveryActionFailed = false;
+  Object? _continuing;
   PageRoute<void>? _detailRoute;
   int? _detailId;
   final _pendingDossierFeedback = <int, (bool, bool)>{};
@@ -53,11 +65,19 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       final before = previous?.value;
       final after = next.value;
       if (before?.profile?.id != after?.profile?.id || after == null) {
+        _continuing = null;
         _notice.clear();
         _pendingDossierFeedback.clear();
+        _recoveryDismissFailed = false;
+        _dismissingRecovery = false;
+        _resolvingPhotoRecovery = false;
+        _photoRecoveryActionFailed = false;
       } else if (before != null && after.profile != null) {
         if (!before.signingOut && after.signingOut) {
+          _continuing = null;
           _pendingDossierFeedback.clear();
+          _resolvingPhotoRecovery = false;
+          _photoRecoveryActionFailed = false;
         }
         for (final id in before.dossierWrites) {
           if (after.dossierWrites.contains(id)) continue;
@@ -115,27 +135,6 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     exploreScroll.dispose();
     _notice.clear();
     super.dispose();
-  }
-
-  void _openGlobalSearch() {
-    final id = profile?.id;
-    if (id == null || model.signingOut) return;
-    final epoch = controller.effectEpoch;
-    bool allowed() =>
-        _effectsAllowed(epoch, id) &&
-        tab == 1 &&
-        ModalRoute.of(context)?.isCurrent == true;
-    setState(() => tab = 1);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!allowed() || !exploreScroll.hasClients) return;
-      exploreScroll.jumpTo(0);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (allowed() && searchFocus.context != null) {
-          searchFocus.requestFocus();
-        }
-      });
-      WidgetsBinding.instance.scheduleFrame();
-    });
   }
 
   void _queryChanged(String value) {
@@ -217,7 +216,6 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     Widget builder(BuildContext context) => DetailScreen(
       character: character,
       profileId: id,
-      source: source,
       onCopilot: () {
         if (!_effectsAllowed(epoch, id)) return;
         final currentSaved = source == CharacterSource.savedArchive
@@ -266,7 +264,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
           1 => 'Explorar',
           _ => 'Archivo',
         };
-    final explorer = subject == null && tab == 1
+    final explorer = subject == null && tab == 1 && resource == 'character'
         ? ExplorerContext(
             query: model.query,
             status: model.status,
@@ -301,12 +299,45 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
   }
 
   Future<void> _continue() async {
+    if (_continuing != null) return;
     final id = profile?.id;
     if (id == null || model.signingOut) return;
+    final token = Object();
+    _continuing = token;
+    final route = ModalRoute.of(context);
+    final originTab = tab;
+    try {
+      await _continueOnce(id, token, route, originTab);
+    } finally {
+      if (identical(_continuing, token)) _continuing = null;
+    }
+  }
+
+  bool _continueStillCurrent(
+    int epoch,
+    int id,
+    Object token,
+    ModalRoute<dynamic>? route,
+    int originTab,
+  ) =>
+      identical(_continuing, token) &&
+      _effectsAllowed(epoch, id) &&
+      tab == originTab &&
+      route?.isCurrent == true;
+
+  Future<void> _continueOnce(
+    int id,
+    Object token,
+    ModalRoute<dynamic>? route,
+    int originTab,
+  ) async {
     final epoch = controller.effectEpoch;
     final last = profile?.lastId;
     if (last == null) {
-      setState(() => tab = 1);
+      setState(() {
+        resource = 'character';
+        tab = 1;
+      });
       return;
     }
     final local = saved.where((e) => e.character.id == last).firstOrNull;
@@ -316,11 +347,13 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     }
     try {
       final c = await controller.getCharacter(last);
-      if (_effectsAllowed(epoch, id) && c != null) {
+      if (_continueStillCurrent(epoch, id, token, route, originTab) &&
+          c != null) {
         await _open(c, CharacterSource.publicCatalog);
       }
     } catch (_) {
-      if (mounted && _effectsAllowed(epoch, id)) {
+      if (mounted &&
+          _continueStillCurrent(epoch, id, token, route, originTab)) {
         setState(() => tab = 2);
         _notice.show(
           context,
@@ -343,7 +376,7 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       ),
     );
     if (shell.$1 || shell.$3 == true) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: AdaptiveLoadingIndicator()));
     }
     if (shell.$2) {
       return Scaffold(
@@ -380,22 +413,91 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
         },
       );
     }
+    final compactExplore = MediaQuery.sizeOf(context).height < 500;
     final pages = [
       HomeScreen(
         onContinue: _continue,
+        onCopilot: _openCopilot,
         onOpen: (character) => _open(character, CharacterSource.savedArchive),
-        onNavigate: (i) => setState(() => tab = i),
+        onNavigate: (i) => setState(() {
+          if (i == 1) resource = 'character';
+          tab = i;
+        }),
       ),
-      ExploreScreen(
-        onOpen: (character) => _open(character, CharacterSource.publicCatalog),
-        focusNode: searchFocus,
-        scrollController: exploreScroll,
-        onQueryChanged: _queryChanged,
-        onSearch: _search,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (MediaQuery.viewInsetsOf(context).bottom == 0)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                (compactExplore ? 4 : 24) +
+                    (Theme.of(context).platform == TargetPlatform.iOS
+                        ? MediaQuery.paddingOf(context).top +
+                              iosToolbarHeight(context)
+                        : 0),
+                20,
+                0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!compactExplore) ...[
+                    Text(
+                      'Explorar',
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  ResourceSelector(
+                    value: resource,
+                    onChanged: (value) => setState(() {
+                      resource = value;
+                      if (value != 'character') searchFocus.unfocus();
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          if (MediaQuery.viewInsetsOf(context).bottom > 0 &&
+              Theme.of(context).platform == TargetPlatform.iOS)
+            SizedBox(
+              height:
+                  MediaQuery.paddingOf(context).top + iosToolbarHeight(context),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: const [
+                'character',
+                'episode',
+                'location',
+              ].indexOf(resource),
+              children: [
+                ExploreScreen(
+                  onOpen: (character) =>
+                      _open(character, CharacterSource.publicCatalog),
+                  focusNode: searchFocus,
+                  scrollController: exploreScroll,
+                  onQueryChanged: _queryChanged,
+                  onSearch: _search,
+                  onCompactCopilot: _openCopilot,
+                ),
+                for (final kind in const ['episode', 'location'])
+                  resource == kind
+                      ? ResourcesScreen(key: ValueKey(kind), kind: kind)
+                      : const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        ],
       ),
       ArchiveScreen(
         onOpen: (character) => _open(character, CharacterSource.savedArchive),
-        onExplore: () => setState(() => tab = 1),
+        onExplore: () => setState(() {
+          resource = 'character';
+          tab = 1;
+        }),
       ),
     ];
     final destinations = const [
@@ -429,18 +531,6 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
       children: [
         IconButton(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          tooltip: 'Buscar personajes',
-          onPressed: _openGlobalSearch,
-          icon: const Icon(Icons.search),
-        ),
-        IconButton(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          tooltip: 'Abrir Astrolabio',
-          onPressed: _openCopilot,
-          icon: const Icon(Icons.auto_awesome_outlined),
-        ),
-        IconButton(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           tooltip: 'Perfil',
           onPressed: () => openPanel(
             ProfileScreen(
@@ -457,12 +547,287 @@ class _ResearchAppState extends ConsumerState<ResearchApp> {
     );
     final ios = Theme.of(context).platform == TargetPlatform.iOS;
     final media = MediaQuery.of(context);
+    final activeProfileId = profileId;
     final wide = media.size.width - media.padding.horizontal >= 800;
     final body = SafeArea(
       top: !ios,
       bottom: !ios,
       child: Column(
         children: [
+          Consumer(
+            builder: (context, ref, _) {
+              final recovery = ref.watch(findingRecoveryProvider);
+              final reservation = ref
+                  .watch(pendingFindingReservationProvider(activeProfileId))
+                  .value;
+              if (reservation == null ||
+                  (!recovery.hasError && !reservation.pending)) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: ios ? media.padding.top + iosToolbarHeight(context) : 0,
+                ),
+                child: MaterialBanner(
+                  content: Text(
+                    _photoRecoveryActionFailed
+                        ? 'No se pudo descartar la selección. Inténtalo de nuevo.'
+                        : 'No se pudo recuperar una foto pendiente.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: _resolvingPhotoRecovery
+                          ? null
+                          : () {
+                              setState(
+                                () => _photoRecoveryActionFailed = false,
+                              );
+                              ref.invalidate(findingRecoveryProvider);
+                              ref.invalidate(
+                                pendingFindingReservationProvider(
+                                  activeProfileId,
+                                ),
+                              );
+                            },
+                      child: const Text('Reintentar'),
+                    ),
+                    TextButton(
+                      onPressed: _resolvingPhotoRecovery
+                          ? null
+                          : () async {
+                              final epoch = controller.effectEpoch;
+                              final confirmed = ios
+                                  ? await GlassDialog.show<bool>(
+                                      context: context,
+                                      title: 'Descartar selección',
+                                      message: 'Se descartará la selección pendiente. Si existe una foto anterior, se conservará.',
+                                      actions: [
+                                        GlassDialogAction(
+                                          label: 'Cancelar',
+                                          onPressed: () => Navigator.of(
+                                            context,
+                                            rootNavigator: true,
+                                          ).pop(false),
+                                        ),
+                                        GlassDialogAction(
+                                          label: 'Descartar',
+                                          onPressed: () => Navigator.of(
+                                            context,
+                                            rootNavigator: true,
+                                          ).pop(true),
+                                        ),
+                                      ],
+                                    )
+                                  : await showDialog<bool>(
+                                      context: context,
+                                      builder: (context) => AlertDialog(
+                                        title: const Text(
+                                          'Descartar selección',
+                                        ),
+                                        content: const Text(
+                                          'Se descartará la selección pendiente. Si existe una foto anterior, se conservará.',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context, false),
+                                            child: const Text('Cancelar'),
+                                          ),
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context, true),
+                                            child: const Text('Descartar'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                              if (!mounted ||
+                                  confirmed != true ||
+                                  !_effectsAllowed(epoch, activeProfileId)) {
+                                return;
+                              }
+                              setState(() => _resolvingPhotoRecovery = true);
+                              try {
+                                final useCases = await ref.read(
+                                  findingUseCasesProvider.future,
+                                );
+                                if (!mounted ||
+                                    !_effectsAllowed(epoch, activeProfileId)) {
+                                  return;
+                                }
+                                final discarded = await useCases
+                                    .discardPhotoReservation(
+                                      activeProfileId,
+                                      reservation,
+                                      preservePhoto: reservation.hasPhoto,
+                                    );
+                                if (!mounted ||
+                                    !_effectsAllowed(epoch, activeProfileId)) {
+                                  return;
+                                }
+                                ref.invalidate(
+                                  pendingFindingReservationProvider(
+                                    activeProfileId,
+                                  ),
+                                );
+                                ref.invalidate(findingRecoveryProvider);
+                                ref.invalidate(
+                                  recoveredFindingCharacterProvider(
+                                    activeProfileId,
+                                  ),
+                                );
+                                setState(() {
+                                  _resolvingPhotoRecovery = false;
+                                  _photoRecoveryActionFailed = !discarded;
+                                });
+                              } catch (_) {
+                                if (!mounted ||
+                                    !_effectsAllowed(epoch, activeProfileId)) {
+                                  return;
+                                }
+                                setState(() {
+                                  _resolvingPhotoRecovery = false;
+                                  _photoRecoveryActionFailed = true;
+                                });
+                              }
+                            },
+                      child: const Text('Descartar'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          Consumer(
+            builder: (context, ref, _) {
+              final recovered = ref
+                  .watch(recoveredFindingCharacterProvider(activeProfileId))
+                  .value;
+              if (recovered == null) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: ios ? media.padding.top + iosToolbarHeight(context) : 0,
+                ),
+                child: MaterialBanner(
+                  content: Text(
+                    'Hay una foto recuperada para ${recovered.name}.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: _openingRecovery
+                          ? null
+                          : () async {
+                              final id = activeProfileId;
+                              final epoch = controller.effectEpoch;
+                              if (!_effectsAllowed(epoch, id)) return;
+                              setState(() {
+                                _openingRecovery = true;
+                              });
+                              final route = ModalRoute.of(context);
+                              final saved = await Navigator.of(context)
+                                  .push<bool>(
+                                    MaterialPageRoute<bool>(
+                                      builder: (_) => FindingEditor(
+                                        character: recovered,
+                                        profile: id,
+                                        epoch: epoch,
+                                      ),
+                                    ),
+                                  );
+                              if (!mounted) return;
+                              ref.invalidate(
+                                recoveredFindingCharacterProvider(id),
+                              );
+                              setState(() => _openingRecovery = false);
+                              if (saved == true &&
+                                  route?.isCurrent == true &&
+                                  _effectsAllowed(epoch, id)) {
+                                _notice.show(
+                                  this.context,
+                                  'Hallazgo guardado. Puedes verlo en Archivo → Hallazgos.',
+                                );
+                              }
+                            },
+                      child: const Text('Reanudar'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          Consumer(
+            builder: (context, ref, _) {
+              final failed = ref
+                  .watch(findingRecoveryErrorProvider(activeProfileId))
+                  .value;
+              if (failed == null) return const SizedBox.shrink();
+              final recovered = ref
+                  .watch(recoveredFindingCharacterProvider(activeProfileId))
+                  .value;
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: ios && recovered == null
+                      ? media.padding.top + iosToolbarHeight(context)
+                      : 0,
+                ),
+                child: MaterialBanner(
+                  content: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'No se pudo recuperar la foto de ${failed.name}. Vuelve a seleccionarla.',
+                      ),
+                      if (_recoveryDismissFailed)
+                        const Text(
+                          'No se pudo descartar el aviso. Inténtalo de nuevo.',
+                        ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: _dismissingRecovery
+                          ? null
+                          : () async {
+                              final epoch = controller.effectEpoch;
+                              setState(() => _dismissingRecovery = true);
+                              try {
+                                final useCases = await ref.read(
+                                  findingUseCasesProvider.future,
+                                );
+                                await useCases.clearRecoveryError(
+                                  activeProfileId,
+                                );
+                                if (!mounted ||
+                                    !_effectsAllowed(epoch, activeProfileId)) {
+                                  return;
+                                }
+                                ref.invalidate(
+                                  findingRecoveryErrorProvider(activeProfileId),
+                                );
+                                setState(() {
+                                  _dismissingRecovery = false;
+                                  _recoveryDismissFailed = false;
+                                });
+                              } catch (_) {
+                                if (!mounted ||
+                                    !_effectsAllowed(epoch, activeProfileId)) {
+                                  return;
+                                }
+                                setState(() {
+                                  _dismissingRecovery = false;
+                                  _recoveryDismissFailed = true;
+                                });
+                              }
+                            },
+                      child: const Text('Entendido'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
           Consumer(
             builder: (context, ref, _) {
               final failure = ref.watch(
