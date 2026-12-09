@@ -1,33 +1,33 @@
-# Pulido de Atlas, Perfil y Astrolabio
+# Atlas, Profile, and Astrolabio refinement
 
-- Tipo · mejora de interacción y presentación.
-- Base · `9f301c9`.
-- Alcance · pantallas Atlas, Perfil y Astrolabio, ajustes de respuesta y su persistencia por perfil, presentación A2UI, pruebas y documentación.
-- Fuente · observaciones sobre la compilación iOS y captura del 26 de noviembre de 2026. Aplican los [criterios del atlas](hybrid-multiverse-atlas.md) y los [requisitos de VerseKit](../VerseKit/PRD_VerseKit_v3.md).
+- Type: interaction and presentation improvement.
+- Base: `9f301c9`.
+- Scope: Atlas, Profile, and Astrolabio screens; response settings and their per-profile persistence; A2UI presentation; tests and documentation.
+- Source: observations from the iOS build and screenshot. Uses the [Atlas criteria](hybrid-multiverse-atlas.md) and [VerseKit requirements](../VerseKit/PRD_VerseKit_v3.md), the latter available in Spanish as the original source.
 
-## Criterios
+## Acceptance criteria
 
-| ID | Resultado observable | Evidencia prevista |
+| ID | Observable outcome | Planned evidence |
 | --- | --- | --- |
-| P01 | El mapa y el acceso a Archivo conservan protagonismo. El encabezado queda libre del número de perfil y de los conteos repetidos. La conexión se explica cuando afecta al siguiente paso. | Atlas vacío, con una ficha y con más fichas que nodos visibles. Regresión de navegación y gestos. |
-| P02 | Perfil y Astrolabio usan el encabezado Liquid Glass y regreso iOS. Android conserva Material. Perfil muestra la identidad enmascarada, el ajuste de respuesta y una acción de sesión con la advertencia de acceso local. | Recorridos desde el encabezado en ambas plataformas. Verificar a 320 dp y con texto al 200 %, y comprobar el espacio del teclado y el regreso. |
-| P03 | Astrolabio explica su utilidad mediante acciones ejecutables. Las opciones auxiliares aparecen donde sirven. Los resultados conservan el contexto explícito, el origen de los datos y el motor efectivo. | Ejecutar resultados del archivo, preparación sin conexión, comparaciones y consultas contextuales. Verificar el borrador, el foco y la respuesta al volver de otra ficha. |
-| P04 | El selector muestra los títulos de las opciones y la selección actual. En el dispositivo aparece cuando se conoce la compatibilidad. Elegir En la nube concede autorización y elegir otro modo la retira. | Compatibilidad, selección y revocación, dato legado, escrituras fallidas, cancelación de resultados tardíos y aislamiento por perfil. |
-| P05 | Las superficies A2UI muestran jerarquía visual y acciones accesibles sobre registros verificados. Las respuestas de Genkit conservan la presentación admitida y la recuperación local se identifica como tal. | Render del SDK y acciones verificadas. Proveedor sintético para plan y fallos, emulador para respuestas básicas reales. |
+| P01 | The map and Archive access remain prominent. The header does not repeat the profile phone number or counts. Explain connectivity when it affects the next action. | Empty Atlas, one dossier, and more dossiers than visible nodes. Navigation and gesture regression checks. |
+| P02 | Profile and Astrolabio use the Liquid Glass header and iOS back navigation. Android retains Material styling. Profile shows masked identity, response settings, and a session action with a local-access notice. | Header flows on both platforms. Check at 320 dp and 200% text, keyboard space, and back navigation. |
+| P03 | Astrolabio explains its value through executable actions. Secondary options appear where useful. Results retain explicit context, data source, and effective engine. | Run Archive results, offline expedition preparation, comparisons, and contextual queries. Check draft, focus, and response after returning from another dossier. |
+| P04 | The selector shows option titles and the current selection. Device mode appears when compatibility is known. Choosing Cloud grants consent, choosing another mode revokes it. | Compatibility, selection, revocation, legacy values, failed writes, cancellation, late results, and per-profile isolation. |
+| P05 | A2UI surfaces provide a clear hierarchy and accessible actions over verified records. Genkit responses keep the supported presentation, and local fallback is identified as such. | SDK rendering and verified actions. Synthetic provider for plans and failures, emulator for real rules-based responses. |
 
-## Decisiones
+## Decisions
 
-- El número enmascarado pertenece a Perfil. Archivo conserva el tamaño de la colección y el mapa indica los retratos disponibles.
-- Astrolabio toma su nombre del instrumento de orientación celeste. Identifica el asistente en la cabecera, las fichas, Perfil y los mensajes de la aplicación. [Astrolabio planisférico · Smithsonian](https://www.si.edu/object/nmah_997134)
-- El modo público predeterminado es Respuestas básicas. El valor histórico Automático sigue siendo legible y se interpreta como básico, sin autorización remota efectiva. Las configuraciones explícitas de nube con consentimiento se conservan. Los perfiles antiguos en Automático pueden elegir nube de nuevo tras leer el alcance, porque el modo explícito admite más consultas.
-- El catálogo público sigue siendo una fuente de datos para consultas permitidas. Elegir nube afecta a la inferencia. Las restricciones del router para datos personales y el respaldo determinista continúan aplicándose.
-- La explicación del tratamiento de consultas y de cómo retirar el permiso está en la [guía de uso](../../README.md#verse-intelligence). El selector queda reservado a elegir el modo.
-- El renderer usa el catálogo permitido por la aplicación. Las tarjetas y las acciones se construyen con hechos y personajes verificados por VerseKit.
+- The masked phone number belongs in Profile. Archive keeps collection size, and the map shows available portraits.
+- Astrolabio is named after a celestial navigation instrument. The name identifies the assistant in its header, cards, Profile, and app messages. [Planispheric astrolabe · Smithsonian](https://www.si.edu/object/nmah_997134)
+- The default public mode is **Respuestas básicas** (Basic responses). The legacy **Automático** (Automatic) value remains readable and maps to basic mode, without effective remote consent. Explicit cloud settings with consent are preserved. Older profiles in Automatic may choose cloud again after reading its scope because explicit cloud mode supports more queries.
+- The public catalog remains a data source for permitted queries. Cloud mode changes inference. Router restrictions for personal data and deterministic fallback continue to apply.
+- Query treatment and consent withdrawal are described in the [user guide](../../README.md#verse-intelligence-and-astrolabio). The selector is reserved for choosing a mode.
+- The renderer uses the catalog allowed by the app. Cards and actions are built from facts and characters verified by VerseKit.
 
-## Referencias
+## References
 
-- Mantener Liquid Glass en los controles de navegación y usar materiales opacos en las secciones de contenido. [Apple HIG · Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Apple HIG · Layout](https://developer.apple.com/design/human-interface-guidelines/layout)
-- Enseñar las capacidades con tareas reales, acotar las expectativas y permitir corregir o retirar contexto. [Google PAIR · Mental Models](https://pair.withgoogle.com/guidebook-v2/chapter/mental-models/) · [Microsoft Research · Guidelines for Human-AI Interaction](https://www.microsoft.com/en-us/research/articles/guidelines-for-human-ai-interaction-eighteen-best-practices-for-human-centered-ai-design/)
-- Componer resultados con componentes permitidos y verificar controles y semántica. [Genkit · A2UI](https://genkit.dev/docs/dart/agents/a2ui/) · [Flutter · Accessibility testing](https://docs.flutter.dev/ui/accessibility/accessibility-testing)
+- Keep Liquid Glass in iOS navigation controls and use opaque materials for content sections. [Apple HIG · Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Apple HIG · Layout](https://developer.apple.com/design/human-interface-guidelines/layout)
+- Teach capabilities through real tasks, set expectations, and let users correct or remove context. [Google PAIR · Mental Models](https://pair.withgoogle.com/guidebook-v2/chapter/mental-models/) · [Microsoft Research · Guidelines for Human-AI Interaction](https://www.microsoft.com/en-us/research/articles/guidelines-for-human-ai-interaction-eighteen-best-practices-for-human-centered-ai-design/)
+- Compose results with permitted components and verify controls and semantics. [Genkit · A2UI](https://genkit.dev/docs/dart/agents/a2ui/) · [Flutter · Accessibility testing](https://docs.flutter.dev/ui/accessibility/accessibility-testing)
 
-La [matriz de verificación](../VERIFICACION.md) identifica las compilaciones y las pruebas ejecutadas. La inferencia con Firebase y con modelos instalados requiere servicios o equipos autorizados.
+The [verification matrix](../VERIFICACION.md) identifies builds and completed tests. Firebase and on-device model inference require authorized services or hardware.

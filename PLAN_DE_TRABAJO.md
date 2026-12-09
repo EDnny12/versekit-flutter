@@ -1,162 +1,162 @@
-# Plan de trabajo de VerseKit
+# VerseKit Work Plan
 
-## 1. Resumen ejecutivo
+## 1. Executive summary
 
-VerseKit es una aplicación Flutter para explorar el catálogo público de Rick and Morty y llevar expedientes de investigación separados por persona. Permite consultar personajes, episodios y ubicaciones, conservar fichas en SQLite y registrar hallazgos con fecha, ubicación del dispositivo y una fotografía. La continuidad local permite volver a los datos guardados sin conexión. Atlas, Explorar y Archivo articulan el flujo principal. Perfil reúne la identidad local y las opciones de Astrolabio.
+VerseKit is a Flutter app for exploring the public Rick and Morty catalog and maintaining investigator-specific research dossiers. It supports character, episode, and location lookup, saves dossiers in SQLite, and records findings with a date, device location, and photograph. Locally saved records remain available offline. Atlas, Explore, and Archive form the primary workflow. Profile holds local identity and Astrolabio settings.
 
-El producto se desarrolló por incrementos, con pruebas automatizadas, revisiones de código y comprobaciones en Android e iOS. La compilación definitiva seleccionada para distribución es `build/VerseKit.apk`, versión `1.0.0+1`. Incluye mejoras recientes de Astrolabio. El estado del módulo y sus pendientes se resumen en [Limitaciones y posibles mejoras](#12-limitaciones-y-posibles-mejoras). La compilación aprobada previa `build/VerseKit-verificado.apk` queda como referencia histórica. La [matriz de verificación](docs/VERIFICACION.md) documenta evidencia y alcance por compilación.
+Development proceeded incrementally, with automated tests, code reviews, and Android and iOS checks. The selected distribution build is `build/VerseKit.apk`, version `1.0.0+1`. It includes recent Astrolabio improvements. The module's current status and remaining work are summarized in [Limitations and future improvements](#12-limitations-and-future-improvements). The previously approved build, `build/VerseKit-verificado.apk`, is retained as a historical reference. The [verification matrix](docs/VERIFICACION.md) records evidence and scope by build.
 
-## 2. Objetivos y alcance
+## 2. Objectives and scope
 
-El objetivo original es una aplicación móvil en Flutter y Dart que facilite localizar información en la API pública de Rick and Morty, separar el trabajo de investigadores que comparten un dispositivo y mantener expedientes útiles ante interrupciones de conectividad. Los hallazgos relacionan una ficha con la fecha, la ubicación obtenida en primer plano y una foto capturada o elegida desde el equipo.
+The original objective was a Flutter and Dart mobile app that makes it easy to find information in the public Rick and Morty API, keeps work separate for investigators sharing a device, and preserves useful dossiers through connectivity interruptions. Each finding links a dossier to a date, a foreground device location, and a photo captured with the camera or chosen from the device.
 
-El reto integral de *Exploradores del Multiverso* estima entre 15 y 20 horas de dedicación. También especifica que no hacen falta backend propio, SMS real, GPS en segundo plano ni publicación en tiendas. Los requisitos se recogen en la sección de catálogo, expedientes y hallazgos de [VERIFICACION.md](docs/VERIFICACION.md#catálogo-expedientes-y-hallazgos).
+The *Exploradores del Multiverso* integral challenge estimates 15–20 hours of effort. It does not require a custom backend, real SMS, background GPS tracking, or store publication. Requirements are listed in the catalog, dossiers, and findings section of [VERIFICACION.md](docs/VERIFICACION.md#catalog-dossiers-and-findings).
 
-## 3. Requisitos obligatorios y alcance adicional
+## 3. Mandatory requirements and additional scope
 
-| Alcance | Contenido |
+| Scope | Contents |
 | --- | --- |
-| Obligatorio | Consultar personajes, episodios y ubicaciones desde la API, permitir búsqueda por nombre y comunicar carga, resultados vacíos y errores. |
-| Obligatorio | Identificar al investigador mediante acceso simulado por teléfono, restaurar la sesión y mantener expedientes separados en el mismo dispositivo. |
-| Obligatorio | Guardar fichas en SQLite, conservarlas al reiniciar y consultar y retirar expedientes sin conexión. |
-| Obligatorio | Registrar un hallazgo ligado a una ficha con fecha, ubicación actual y fotografía tomada con cámara o elegida del equipo. Consultar el hallazgo y su evidencia offline. |
-| Obligatorio | Gestionar permisos permitidos y denegados, cambios de permiso, ubicación desactivada y cancelación de cámara o selección sin cerrar inesperadamente la aplicación. |
-| Obligatorio | Considerar Android e iOS y solicitar solo los permisos necesarios. Entregar repositorio, APK instalable, README con instrucciones y decisiones, y este plan con prioridades, estimaciones, decisiones, pruebas y pendientes. |
-| Diferenciador | Atlas orbital, navegación adaptativa, caché de retratos, estados accesibles y pulido iterativo de interacciones para las plataformas. |
-| Diferenciador | Astrolabio con respuestas por reglas, superficies A2UI, búsqueda en el archivo offline y modos opcionales en la nube o en el dispositivo. Su verificación depende del proveedor y de hardware elegible. |
-| Fuera del alcance original | Backend propio, autenticación o SMS reales, seguimiento en segundo plano y publicación en tiendas. |
+| Mandatory | Query characters, episodes, and locations from the API, search by name, and communicate loading, empty, and error states. |
+| Mandatory | Identify an investigator through simulated phone sign-in, restore the session, and keep dossiers separate on a shared device. |
+| Mandatory | Save dossiers in SQLite, retain them after restart, and view or remove them offline. |
+| Mandatory | Record a finding linked to a dossier with a date, current location, and photo taken with the camera or selected from the device. View the finding and its evidence offline. |
+| Mandatory | Handle granted and denied permissions, permission changes, disabled location services, and canceled camera or photo-selection flows without unexpected app closure. |
+| Mandatory | Support Android and iOS and request only necessary permissions. Deliver the repository, installable APK, README with instructions and decisions, and this plan with priorities, estimates, decisions, tests, and remaining work. |
+| Differentiator | Orbital Atlas, adaptive navigation, portrait caching, accessible states, and iterative interaction refinement across platforms. |
+| Differentiator | Astrolabio with rules-based responses, A2UI surfaces, offline Archive search, and optional cloud or on-device modes. Verification depends on the provider and eligible hardware. |
+| Outside original scope | Custom backend, real authentication or SMS, background tracking, and store publication. |
 
-El detalle normativo corresponde al PDF integral del reto. Su título, fuente y requisitos están referenciados en la sección de catálogo, expedientes y hallazgos de [VERIFICACION.md](docs/VERIFICACION.md#catálogo-expedientes-y-hallazgos), y la matriz de aceptación amplía sus criterios allí mismo.
+The integral challenge PDF is the normative source. Its title, source, and requirements are referenced in the catalog, dossiers, and findings section of [VERIFICACION.md](docs/VERIFICACION.md#catalog-dossiers-and-findings), where the acceptance matrix expands the criteria.
 
-## 4. Plan inicial, prioridades y estimaciones
+## 4. Initial plan, priorities, and estimates
 
-La tabla conserva las estimaciones de la planificación inicial. Son estimaciones de esfuerzo, no mediciones del tiempo invertido. Las tareas de inteligencia y algunos recorridos multiplataforma son adicionales al núcleo del reto.
+The table preserves estimates from the initial plan. They are effort estimates, not measurements of actual time spent. Intelligence features and some cross-platform checks extend beyond the challenge's core scope.
 
-| Prioridad inicial | Tarea | Estimación original | Clasificación |
+| Initial priority | Task | Original estimate | Classification |
 | --- | --- | ---: | --- |
-| P0 | Revisar requisitos, toolchain y dependencias de mayor riesgo | 1 h | Preparación compartida |
-| P0 | Acceso local por celular, sesión persistente y cambio de perfil | 1.25 h | Núcleo obligatorio |
-| P0 | Catálogo de personajes, episodios y ubicaciones, búsqueda, paginación y estados de error o vacío | 2.5 h | Núcleo obligatorio |
-| P0 | Persistir expedientes y restaurar contexto individual | 2 h | Núcleo obligatorio |
-| P0 | Registrar hallazgos con ubicación, fecha, foto y lectura offline | 3 h | Núcleo obligatorio |
-| P0 | Permisos de ubicación y medios, servicio apagado y cancelaciones | 1.5 h | Núcleo obligatorio |
-| P0–P1 | Interfaz de exploración, navegación adaptable y movimiento reducido | 0.75 h | Presentación compartida |
-| P1 | Asistente determinista, comparación acotada y renderer A2UI | 1.5 h | Diferenciador |
-| P1 | Router de motores, Genkit, Firebase AI Logic, consentimiento y App Check | 1.5 h | Diferenciador |
-| P1 | Adaptadores de Gemini Nano en Android y Foundation Models en iOS | 3–6 h | Diferenciador, sujeto a dispositivos |
-| P0–P1 | Pruebas, correcciones, compilación y documentación | 2.5 h, más 1–3 h para hardware | Cierre compartido |
+| P0 | Review requirements, toolchain, and highest-risk dependencies | 1 h | Shared preparation |
+| P0 | Local phone sign-in, persistent session, and profile switching | 1.25 h | Mandatory core |
+| P0 | Character, episode, and location catalog, search, pagination, and error or empty states | 2.5 h | Mandatory core |
+| P0 | Persist dossiers and restore individual context | 2 h | Mandatory core |
+| P0 | Record findings with location, date, photo, and offline access | 3 h | Mandatory core |
+| P0 | Location and media permissions, disabled service, and cancellation | 1.5 h | Mandatory core |
+| P0–P1 | Exploration interface, adaptive navigation, and reduced motion | 0.75 h | Shared presentation |
+| P1 | Deterministic assistant, bounded comparison, and A2UI renderer | 1.5 h | Differentiator |
+| P1 | Engine router, Genkit, Firebase AI Logic, consent, and App Check | 1.5 h | Differentiator |
+| P1 | Gemini Nano on Android and Foundation Models on iOS | 3–6 h | Differentiator, device-dependent |
+| P0–P1 | Tests, fixes, build, and documentation | 2.5 h, plus 1–3 h for hardware | Shared closeout |
 
-Las cinco estimaciones específicas de trabajo funcional obligatorio suman **10.25 horas**. Preparación del entorno, presentación visual y cierre representan **4.25 horas** compartidas, más **1–3 horas** para hardware. Las funcionalidades de Astrolabio suman **6–9 horas**. Si se ejecutara todo el alcance estimado, el total sería **21.5–26.5 horas**, superior a las 15–20 horas de dedicación orientativa del reto. No se registraron horas reales para comparar esa proyección con el esfuerzo efectivo. La integración completa de los motores y sus pruebas se trató como diferenciador sujeto a acceso a Firebase y dispositivos compatibles.
+The five estimates specific to mandatory functional work total **10.25 hours**. Environment setup, visual presentation, and closeout account for **4.25 shared hours**, plus **1–3 hours** for hardware. Astrolabio features account for **6–9 hours**. Completing the full estimated scope would total **21.5–26.5 hours**, above the challenge's 15–20-hour effort guideline. Actual hours were not recorded, so the estimate cannot be compared with measured effort. Full engine integration and its testing were treated as differentiators dependent on Firebase access and compatible devices.
 
-## 5. Metodología y gestión del trabajo
+## 5. Development methodology and project management
 
-El desarrollo avanzó de forma incremental. Primero se comprobó el entorno y se ejercitó el recorrido de catálogo, persistencia y separación de perfiles. Después se reforzaron contratos y operaciones locales, se añadieron capacidades híbridas y se pulieron interacciones mediante revisiones y pruebas dirigidas. Los documentos de verificación separan la evidencia de cada corte para no extrapolar un resultado de una compilación anterior a la actual. Los roles, gates y condiciones de revisión del proyecto se detallan en el [flujo de ingeniería](docs/engineering/workflow.md).
+Development was incremental. The environment and the catalog, persistence, and profile-separation flows were checked first. Domain contracts and local operations were then strengthened, hybrid capabilities were added, and interactions were refined through reviews and targeted tests. Verification documents keep evidence for each build separate so results from earlier builds are not attributed to the current one. The project's roles, gates, and review conditions are described in the [engineering workflow](docs/engineering/workflow.md).
 
-La priorización favoreció la continuidad del expediente, el aislamiento por investigador, los permisos y la recuperación de fallos antes de ampliar Astrolabio. Los hallazgos de revisiones motivaron iteraciones concretas, con prueba dirigida y una nueva comprobación del comportamiento afectado. Se ejecutaron formato, análisis estático, pruebas automatizadas y compilaciones; después se verificaron recorridos de producto en emulador Android y simulador iOS cuando estaban disponibles.
+Priorities favored dossier continuity, investigator isolation, permissions, and failure recovery before expanding Astrolabio. Review findings led to focused iterations, each followed by targeted tests and a check of affected behavior. Formatting, static analysis, automated tests, and builds were run. Product flows were also checked in Android emulators and the iOS simulator when available.
 
-El historial local revisado contiene la rama `main` y mensajes que usan principalmente `fix:`, además de `feat:`, `chore:` y `docs:`. No aparecen ramas `develop`, `feature/*`, `release/*` o `hotfix/*`, ni etiquetas de versión locales. El [README](README.md) documenta Git Flow, Conventional Commits, pull requests y SemVer como guía para contribuciones futuras, sin atribuir esos procesos al historial existente.
+The local Git history is on `main` and primarily uses `fix:` messages, with `feat:`, `chore:`, and `docs:` also present. GitHub hosts the `v1.0.0` release. The [README](README.md) describes Git Flow, Conventional Commits, pull requests, and Semantic Versioning as guidance for future contributions.
 
-La arquitectura se revisó contra los límites entre presentación, dominio y datos. Las revisiones de código comprobaron contratos, concurrencia, persistencia, navegación, accesibilidad y regresiones. La IA se utilizó como apoyo para investigar opciones, generar y revisar cambios; la aceptación se basó en pruebas y evidencia local del comportamiento, no en respuestas del modelo.
+Architecture reviews checked the boundaries between presentation, domain, and data. Code reviews covered contracts, concurrency, persistence, navigation, accessibility, and regressions. AI assisted with research, code generation, and reviews. Acceptance relied on tests and local behavioral evidence.
 
-## 6. Decisiones técnicas y arquitectónicas
+## 6. Technical and architectural decisions
 
-- **Capas por funcionalidad.** `main.dart` inicializa proveedores y `app.dart` compone la aplicación. `features/research/` separa presentación y controladores Riverpod, entidades y casos de uso, y repositorios, API y SQLite.
-- **Persistencia local.** SQLite conserva identidad, preferencias por investigador, expedientes y hallazgos. Las escrituras se vinculan al perfil de origen. Las restricciones por perfil y las transacciones mantienen el aislamiento y la consistencia de cambios.
-- **Catálogo y modo sin conexión.** HTTPS obtiene información pública de personajes, episodios y ubicaciones. El archivo permite consultar fichas guardadas. El modo sin conexión no implica que todo el catálogo público esté descargado.
-- **Evidencia y permisos.** La ubicación se solicita en primer plano durante el registro. Cámara y biblioteca se abren por acción de la persona mediante los selectores del sistema. El detalle recupera la foto local ligada al hallazgo.
-- **Interfaz nativa por plataforma.** iOS aplica Liquid Glass Widgets en navegación y encabezados compatibles, con tratamiento para reducción de transparencia. Android usa Material 3 Expressive donde lo permite la biblioteca instalada. Las funciones y los datos mantienen continuidad entre ambas plataformas.
-- **Inteligencia con límites explícitos.** Astrolabio emplea reglas y datos validados para los flujos disponibles, usa A2UI para superficies controladas y contiene adaptadores de nube y modelos del dispositivo. Gemini en nube requiere configuración Firebase, App Check, conexión y consentimiento por perfil. Los modelos locales dependen de la disponibilidad del dispositivo. Las explicaciones naturales se acotan a ciertas consultas públicas resueltas y su estado por compilación se detalla en VERIFICACION.md.
-- **Distribución de demostración.** La compilación entregable se firma para instalación de demostración. No equivale a una firma de publicación para tiendas. La configuración avanzada de Firebase se describe en [CONFIGURACION_FIREBASE.md](docs/CONFIGURACION_FIREBASE.md).
+- **Feature-based layers.** `main.dart` initializes providers and `app.dart` composes the app. `features/research/` separates presentation and Riverpod controllers, entities and use cases, and repositories, API, and SQLite.
+- **Local persistence.** SQLite stores identity, investigator preferences, dossiers, and findings. Writes remain bound to the originating profile. Profile constraints and transactions maintain isolation and consistency.
+- **Catalog and offline access.** HTTPS retrieves public character, episode, and location data. Archive can read saved dossiers. Offline access does not mean the entire public catalog has been downloaded.
+- **Evidence and permissions.** Location is requested in the foreground when recording a finding. The operating system handles camera and photo-library selection after a user action. Finding details load the local photo associated with the record.
+- **Platform-specific interface.** iOS uses Liquid Glass Widgets in supported navigation and headers, with reduced-transparency accommodations. Android uses Material 3 Expressive where supported by the installed library. App functionality and data remain consistent across platforms.
+- **Bounded intelligence.** Astrolabio uses rules and validated data for supported flows, A2UI for controlled result surfaces, and adapters for cloud and on-device models. Cloud Gemini requires Firebase configuration, App Check, connectivity, and profile consent. On-device models depend on device availability. Contextual explanations are limited to certain resolved public queries. Their status by build is in `VERIFICACION.md`.
+- **Demo distribution.** The delivered build uses a demo signing key for installation and is not a store-release signature. Advanced Firebase setup is in [CONFIGURACION_FIREBASE.md](docs/CONFIGURACION_FIREBASE.md).
 
-## 7. Bitácora por fases
+## 7. Execution log by phase
 
-La lista inicial tenía 44 entradas numeradas y varias ampliaciones sobre interfaz, Atlas y Astrolabio. Esta síntesis conserva el orden y los hitos técnicos principales. Las cifras de pruebas y observaciones de APK intermedios son evidencia histórica, no resultados acumulables ni sustitutos de la verificación del corte final.
+The original log contained 44 numbered entries and several additions about the interface, Atlas, and Astrolabio. This summary preserves the main technical milestones in order. Test counts and observations from intermediate APKs are historical evidence. They are not cumulative results or substitutes for verification of the selected build.
 
-### Fase A · Descubrimiento, entorno y núcleo local
+### Phase A · Discovery, environment, and local core
 
-Se cotejaron el reto, el PRD y las dependencias antes de integrar funcionalidades. La primera prueba del entorno compiló la aplicación existente y confirmó Flutter 3.50.1, Dart 3.14.0, Xcode 27.2 y disponibilidad de un emulador Android API 36. Los primeros APK intermedios comprobaron catálogo, guardado de una ficha, reapertura en modo avión y una biblioteca separada para un segundo perfil.
+Requirements, the PRD, and dependencies were compared before feature integration. The first environment check built the existing app and confirmed Flutter 3.50.1, Dart 3.14.0, Xcode 27.2, and an Android API 36 emulator. Initial APKs checked catalog search, saving a dossier, reopening it in airplane mode, and an empty library for a second profile.
 
-Una refactorización posterior separó casos de uso, contratos del dominio, fuentes de datos y DTOs. Las primeras revisiones detectaron problemas de validación de acceso, errores de contexto, escrituras parciales, paginación y vigencia de resultados. Se añadieron pruebas para resultados tardíos, transiciones entre pantallas y órdenes de concurrencia. Entre los primeros hitos de esta fase, los gates crecieron de 16 a 54 pruebas y se comprobó navegación en Android y en simulador iOS.
+A later refactor separated use cases, domain contracts, data sources, and DTOs. Early reviews found issues with sign-in validation, stale context, partial writes, pagination, and outdated results. Tests were added for late responses, screen transitions, and concurrent operation order. Early quality gates grew from 16 to 54 tests, and navigation was checked on Android and in the iOS simulator.
 
-### Fase B · Persistencia y comportamiento multiplataforma
+### Phase B · Persistence and cross-platform behavior
 
-Se consolidó la identidad local, se añadieron migraciones SQLite y preferencias aisladas, y se verificaron compilaciones híbridas en Android y iOS. Las revisiones dirigieron correcciones a la paginación, la recuperación de contexto, la publicación de escrituras confirmadas, el teclado y los gestos de Atlas. Se añadieron recorridos sintéticos para permisos, accesibilidad, perfiles y errores del catálogo. El avance histórico pasó por gates de 63, 71, 76 y posteriores incrementos registrados en la matriz.
+Local identity was consolidated, SQLite migrations and per-profile preferences were added, and hybrid builds were checked on Android and iOS. Reviews led to fixes for pagination, context recovery, publishing committed writes, keyboard behavior, and Atlas gestures. Synthetic flows covered permissions, accessibility, profiles, and catalog errors. Historical quality gates progressed through 63, 71, 76, and later counts recorded in the verification matrix.
 
-### Fase C · Atlas, archivo e inteligencia
+### Phase C · Atlas, Archive, and intelligence
 
-Atlas evolucionó mediante pruebas de encuadre, objetivos accesibles, gestos y permanencia de posiciones. La caché de retratos se distinguió de la copia local de expediente, y se comprobó su lectura en modo avión. Perfil reunió los modos de Astrolabio. Se incorporaron reglas, A2UI y adaptadores de Gemini, Gemini Nano y Foundation Models. Las pruebas cubrieron desambiguación, comparación con datos locales, consentimiento, revocación, datos tardíos y respaldo. La inferencia en Firebase y en hardware compatible quedó condicionada a servicios y equipos que no forman parte del entorno verificado.
+Atlas evolved through tests of framing, accessible targets, gestures, and persisted positions. Portrait caching was distinguished from the local dossier copy, which was checked in airplane mode. Profile brought together Astrolabio modes. Rules, A2UI, and Gemini, Gemini Nano, and Foundation Models adapters were added. Tests covered disambiguation, comparisons using local data, consent, revocation, stale data, and fallback behavior. Firebase inference and inference on compatible hardware require services and devices outside the verified environment.
 
-### Fase D · Pulido final de flujos y resultados
+### Phase D · Final flow and result refinement
 
-Las revisiones de Atlas, Explorar, Archivo, Perfil y Astrolabio llevaron a corregir encabezados, traducciones, etiquetas accesibles, contexto de ficha, filtros, teclado, gestos y estados de persistencia. Los cambios más recientes documentados incluyen consulta de ubicación y fecha en el editor y detalle del hallazgo, cancelación del selector sin pérdida de estado, actualización y paginación coherentes con la plataforma, orden de Archivo y presentación de respuestas con contexto más claro.
+Reviews of Atlas, Explore, Archive, Profile, and Astrolabio led to refinements to headers, translations, accessible labels, dossier context, filters, keyboard behavior, gestures, and persistence states. Recent changes include showing location and date in the finding editor and detail, retaining operation state when a picker is canceled, platform-appropriate refresh and pagination, Archive sorting, and clearer context in results.
 
-El código con el que se compiló el APK más reciente, `build/VerseKit.apk`, pasó formato, análisis estático y 465 pruebas automatizadas. La revisión identificó aspectos por pulir en Astrolabio, descritos en [Limitaciones y posibles mejoras](#12-limitaciones-y-posibles-mejoras). Se selecciona este APK para distribución. La compilación aprobada anterior, `build/VerseKit-verificado.apk`, se conserva como referencia histórica. El hash, las pruebas y el alcance de cada corte están separados en VERIFICACION.md.
+The source used to build the latest APK, `build/VerseKit.apk`, passed formatting, static analysis, and 465 automated tests. The review identified Astrolabio improvements still in progress, described in [Limitations and future improvements](#12-limitations-and-future-improvements). This APK was selected for distribution. The previously approved `build/VerseKit-verificado.apk` remains a historical reference. Hashes, tests, and the scope of each build are listed separately in `VERIFICACION.md`.
 
-## 8. Dificultades y soluciones
+## 8. Challenges and solutions
 
-| Dificultad | Solución aplicada | Estado y evidencia |
+| Challenge | Solution | Status and evidence |
 | --- | --- | --- |
-| Incompatibilidad entre las versiones disponibles de `genkit_a2ui` y `a2ui_core` | Se adoptó el adaptador de salida estructurada previsto en el PRD y se mantuvo un catálogo de componentes controlado por la app. | La decisión y los paquetes se registran en [INVESTIGACION_Y_DECISIONES.md](docs/INVESTIGACION_Y_DECISIONES.md). |
-| Carreras de búsqueda, paginación, navegación y escrituras SQLite | Se aislaron operaciones por ejecución y perfil, se usaron escrituras confirmadas por transacción y se añadieron pruebas para respuestas tardías y errores parciales. | Pruebas de repositorio, controladores y navegación en la suite actual. |
-| Gestos y objetivos de Atlas difíciles de descubrir o mantener visibles | Se ajustaron límites, encuadre, accesibilidad de nodos y coordinación entre mapa y desplazamiento de la pantalla. | Verificación manual en Android y pruebas de tamaños y textos ampliados descritas en VERIFICACION.md. |
-| Permisos y operaciones multimedia pueden cambiar o cancelarse durante el selector | El flujo revalida el permiso y conserva el estado de la operación ante cancelación; los selectores permanecen delegados al sistema. | Cobertura automatizada y recorridos manuales de emulador. La muerte real del proceso durante la recuperación de foto sigue pendiente. |
-| Motores de IA dependen de configuración, servicios, cuotas y hardware | Los motores exponen estados y respaldo, y el modo de reglas conserva la consulta del catálogo o archivo según conectividad y datos disponibles. | Pruebas sintéticas y compilaciones de integración. La inferencia real conectada y en hardware compatible no se declara verificada. |
-| Distintos cortes de Android contienen distinto alcance de Astrolabio | Se identificó cada compilación por nombre y SHA-256, y se documentaron las diferencias y el pendiente de pulido. | Hashes y datos del APK en la sección 11 y en VERIFICACION.md. |
+| Available `genkit_a2ui` and `a2ui_core` versions were incompatible | Adopted the structured-output adapter described in the PRD and kept the component catalog under app control. | The decision and package versions are in [INVESTIGACION_Y_DECISIONES.md](docs/INVESTIGACION_Y_DECISIONES.md). |
+| Races across search, pagination, navigation, and SQLite writes | Isolated operations by request and profile, used transaction-confirmed writes, and added tests for late responses and partial failures. | Covered by repository, controller, and navigation tests. |
+| Atlas gestures and targets were hard to discover or keep visible | Adjusted bounds and framing, improved node accessibility, and coordinated map gestures with page scrolling. | Manual Android checks and tests with varied sizes and large text are documented in `VERIFICACION.md`. |
+| Permissions and media operations can change or be canceled while a picker is open | Recheck permissions and preserve operation state after cancellation; keep pickers delegated to the operating system. | Automated coverage and manual emulator runs. Recovery after actual process death during a photo operation remains unverified. |
+| AI engines depend on configuration, services, quotas, and hardware | Expose engine states and fallbacks. Rules mode queries the catalog or Archive according to connectivity and saved data. | Synthetic tests and integration builds. Live cloud inference and inference on compatible hardware are not reported as verified. |
+| Android builds contain different Astrolabio capabilities | Identify each build by filename and SHA-256 and document the changes and outstanding refinement. | APK hashes and metadata are in section 11 and `VERIFICACION.md`. |
 
-## 9. Estrategia de pruebas y validación
+## 9. Testing and validation strategy
 
-La [matriz de verificación](docs/VERIFICACION.md) es la fuente detallada de comandos, compilaciones, métricas, criterios AC y limitaciones. Los resultados se interpretan por el código y el entorno concretos.
+The [verification matrix](docs/VERIFICACION.md) is the detailed source for commands, builds, metrics, acceptance criteria, and limitations. Results apply to the specific code and environment that produced them.
 
-- **Automatizadas.** `./scripts/check.sh --base d4265d78a7cc3d1a4613a937bb3a0932ef5c461d all` pasó formato, análisis estático y 465 pruebas. Una revalidación posterior de `./scripts/check.sh --base HEAD flutter` también pasó con 465 pruebas y análisis sin problemas. La comprobación de formato revisó 67 archivos Dart sin cambios de formato. La suite cubre contratos, controladores, SQLite, migraciones, errores, aislamiento, persistencia, permisos simulados, routing de motores, A2UI y regresiones de UI. Una compilación aprobada previa pasó 458 pruebas. Los conteos corresponden a estados distintos del repositorio.
-- **Android.** En el emulador Android 16/API 36 se instalaron compilaciones de prueba. Se verificó catálogo, expedientes tras reiniciar en modo avión, aislamiento entre perfiles, ubicación simulada y desactivada, denegación y concesión de permiso, apertura de cámara virtual, cancelación de galería y lectura offline del hallazgo con foto sintética. Los recorridos descritos no acreditan GPS ni cámara físicos.
-- **iOS.** Dos pruebas de integración de navegación adaptativa pasaron en el simulador iPhone 17 con iOS 27.2. El flujo manual guardó y reabrió un hallazgo con JPEG, ubicación simulada y acceso en uso. La compilación y el simulador no demuestran la cámara física, HEIC ni inferencia en un iPhone real.
-- **Offline y perfiles.** Se cerró y reabrió la app en modo avión para leer expedientes y hallazgos guardados. Se usaron perfiles sintéticos distintos para confirmar aislamiento. El detalle del catálogo no descargado previamente sigue requiriendo conectividad.
-- **Motores.** Pruebas de proveedor simulado cubren selección, límites, consentimiento, revocación y fallos de nube. Firebase conectado, App Check real e inferencia de Gemini Nano o Foundation Models en hardware apto permanecen sin ejecutar.
+- **Automated.** `./scripts/check.sh --base d4265d78a7cc3d1a4613a937bb3a0932ef5c461d all` passed formatting, static analysis, and 465 tests. A later run of `./scripts/check.sh --base HEAD flutter` also passed with 465 tests and clean analysis. Formatting checked 67 Dart files and found no changes needed. The suite covers contracts, controllers, SQLite, migrations, errors, isolation, persistence, simulated permissions, engine routing, A2UI, and UI regressions. An earlier approved build's source passed 458 tests. These counts belong to different repository states.
+- **Android.** Test builds were installed on an Android 16/API 36 emulator. Checks covered the catalog, saved dossiers after restarting in airplane mode, profile isolation, simulated and disabled location, denied and granted permission, virtual camera, canceled gallery selection, and offline reading of a finding with a synthetic photo. These runs do not verify physical GPS or camera hardware.
+- **iOS.** Two adaptive-navigation integration tests passed on an iPhone 17 simulator running iOS 27.2. A manual flow saved and reopened a finding with a JPEG, simulated location, and while-in-use permission. Simulator runs do not verify a physical camera, HEIC handling, or inference on a real iPhone.
+- **Offline and profiles.** The app was closed and reopened in airplane mode to read saved dossiers and findings. Different synthetic profiles were used to check isolation. Catalog details that were not previously downloaded still require connectivity.
+- **Engines.** Mock-provider tests cover selection, limits, consent, revocation, and cloud failures. Connected Firebase, real App Check, Gemini Nano inference, and Foundation Models inference on eligible hardware have not been run.
 
-## 10. Matriz de cumplimiento del reto
+## 10. Original requirement compliance matrix
 
-Estados de implementación a partir de la [matriz AC](docs/VERIFICACION.md). “PASS” puede sustentarse en pruebas automatizadas o en una evidencia de emulador documentada. No implica que todos los escenarios se hayan repetido en el APK definitivo ni en hardware físico.
+Implementation status follows the [acceptance matrix](docs/VERIFICACION.md). “PASS” may rely on automated tests or documented emulator evidence. It does not mean every scenario was repeated with the selected APK or on physical hardware.
 
-| Requisito original | Estado | Comprobación registrada |
+| Original requirement | Status | Recorded check |
 | --- | --- | --- |
-| Catálogo de personajes, episodios y ubicaciones mediante la API pública | PASS | Tres colecciones consultadas; fichas, paginación, vacío, errores y reintento cubiertos entre pruebas y emulador. |
-| Búsqueda de personajes por nombre | PASS | Búsqueda y estados vacíos cubiertos en pruebas y compilaciones intermedias Android. |
-| Acceso simulado, sesión persistente y separación por investigador | PASS | Pruebas de normalización, restauración y cambio de perfil; emulador con perfiles sintéticos. No se envían SMS. |
-| Guardar fichas y consultarlas sin conexión tras reiniciar | PASS | SQLite y pruebas de migración; recorridos Android en modo avión, con evidencia por corte en VERIFICACION.md. |
-| Retirar una ficha sin afectar a otras personas | PASS | Pruebas de transacción y recorrido offline con dos perfiles sintéticos. |
-| Vincular hallazgo a ficha con fecha y ubicación actual | PASS | Pruebas del almacenamiento y UI; Android e iOS simulados con ubicación simulada. No se acredita GPS físico. |
-| Capturar foto y elegir foto existente | PASS en pruebas de demo | Suites con cámara/galería simuladas y recorrido Android con cámara virtual y galería. iOS simulador validó JPEG. Cámara iOS física y HEIC en hardware siguen pendientes. |
-| Consultar hallazgo y foto sin conexión | PASS | Lectura tras reinicio en modo avión en Android; pruebas locales de persistencia. |
-| Permiso concedido o denegado, ubicación desactivada y cancelación | PASS en escenarios probados | Pruebas y recorridos Android cubren permiso simulado, ubicación apagada y cancelación. Se probaron cambios de permiso durante una operación en pruebas automatizadas. |
-| Considerar Android e iOS y pedir permisos mínimos | PASS en compilación e integración | Manifiesto Android sin cámara, almacenamiento ni ubicación en segundo plano; solo ubicación aproximada y precisa para registro. Info.plist solicita ubicación en uso, cámara y biblioteca. Pruebas de integración en simulador iOS. |
-| Repositorio, APK instalable, README y plan | PASS | Repositorio local, README, este documento y APK `VerseKit.apk` seleccionado para distribución. El APK se entrega aparte del código Git. |
-| Backend, SMS real, GPS en segundo plano y publicación | Fuera de alcance | El reto los excluye. La solución usa datos locales, identidad de demostración y ubicación solicitada en primer plano. |
+| Public API catalog of characters, episodes, and locations | PASS | All three collections queried. Detail pages, pagination, empty states, errors, and retry are covered by tests and emulator runs. |
+| Search characters by name | PASS | Search and empty states are covered by tests and intermediate Android builds. |
+| Simulated sign-in, persistent session, and per-investigator separation | PASS | Normalization, session restoration, and profile switching tested; emulator used synthetic profiles. No SMS is sent. |
+| Save and access dossiers offline after restart | PASS | SQLite and migration tests; Android airplane-mode flows with build-specific evidence in `VERIFICACION.md`. |
+| Remove a dossier without affecting another investigator | PASS | Transaction tests and offline flow with two synthetic profiles. |
+| Link a finding to a dossier with date and current location | PASS | Storage and UI tests; simulated location on Android and iOS. Physical GPS is not verified. |
+| Capture a photo and choose an existing photo | PASS in demo tests | Simulated camera and gallery tests, Android virtual camera and gallery flow, and JPEG selection in iOS simulator. Physical iOS camera and HEIC remain unverified on hardware. |
+| Access a finding and photo offline | PASS | Finding reopened after restarting in airplane mode on Android; local persistence tests. |
+| Granted or denied permissions, disabled location, and cancellation | PASS in tested scenarios | Tests and Android runs cover simulated permission states, disabled location, and cancellation. Permission changes during an operation were checked in automated tests. |
+| Support Android and iOS with minimum necessary permissions | PASS for builds and integration | Android manifest requests approximate and precise location for findings, without camera, storage, or background-location permissions. `Info.plist` requests while-in-use location, camera, and photo library. iOS simulator integration passed. |
+| Repository, installable APK, README, and work plan | PASS | Repository, README, this plan, and selected `VerseKit.apk` distribution build. The APK is distributed separately from Git. |
+| Backend, real SMS, background GPS, and store publication | Out of scope | Excluded by the challenge. The app uses local data, demo identity, and foreground location access. |
 
-## 11. Resultados y entregables
+## 11. Results and deliverables
 
-| Entregable o resultado | Estado |
+| Deliverable or result | Status |
 | --- | --- |
-| Repositorio | Código fuente y configuración del proyecto Flutter en el repositorio Git. El historial local consultado permanece en `main`. |
-| APK definitivo de distribución | `build/VerseKit.apk`, versión `1.0.0+1`, paquete `com.ednny.versekit`, mínimo Android 8/API 26, destino API 36 y arquitecturas arm64-v8a, armeabi-v7a y x86_64. SHA-256 `93f42b23ef9b7c5fdbe06d4152e494be2dc37b028b67ffd20c1ae86c48a81b83`. Firma de demostración APK v2, certificado SHA-256 `8612f3539e13557de64845739972fd0fa08377d4d65c2b79797ef1ef696f5c76`. |
-| Compilación aprobada anterior | `build/VerseKit-verificado.apk`, versión `1.0.0+1`, SHA-256 `dbf1d941ebcd3f9a99c6521cbdd11be2a0e59ea19c1af93cfaed8056975f4941`. Conservada como registro de la aprobación de un estado previo. |
-| README | Instrucciones de instalación y acceso de demostración, arquitectura, decisiones, consideraciones de iOS, funcionamiento y límites. |
-| Plan de trabajo | Este documento preserva estimaciones históricas, metodología, bitácora, estrategia de validación y estado de aceptación. |
+| Repository | Flutter source code and project configuration in Git. The reviewed local history is on `main`. |
+| Selected distribution APK | `build/VerseKit.apk`, version `1.0.0+1`, package `com.ednny.versekit`, minimum Android 8/API 26, target API 36, and arm64-v8a, armeabi-v7a, and x86_64 architectures. SHA-256 `93f42b23ef9b7c5fdbe06d4152e494be2dc37b028b67ffd20c1ae86c48a81b83`. Demo APK v2 signature, certificate SHA-256 `8612f3539e13557de64845739972fd0fa08377d4d65c2b79797ef1ef696f5c76`. |
+| Earlier approved build | `build/VerseKit-verificado.apk`, version `1.0.0+1`, SHA-256 `dbf1d941ebcd3f9a99c6521cbdd11be2a0e59ea19c1af93cfaed8056975f4941`. Retained as evidence of approval for an earlier state. |
+| README | Installation and demo access, architecture, decisions, iOS considerations, app usage, and limitations. |
+| Work plan | This document preserves initial estimates, methodology, execution log, validation strategy, and acceptance status. |
 
-Los dos APK muestran la misma versión visible `1.0.0+1`. Para instalación elige **`VerseKit.apk`**, identificado por su SHA-256 en la tabla. Los artefactos se entregan aparte del repositorio Git.
+Both APKs show the same visible version, `1.0.0+1`. Install **`VerseKit.apk`**, identified by its SHA-256 in the table. APK artifacts are distributed separately from the Git repository.
 
-## 12. Limitaciones y posibles mejoras
+## 12. Limitations and future improvements
 
-- **Pendiente de Astrolabio.** Al cambiar de una explicación contextual a resultados de Explorar, a un resumen de ficha o a episodios, puede permanecer visible el texto anterior. Corregir y volver a probar estas transiciones antes de considerar completo el módulo. El APK seleccionado incluye las explicaciones contextuales, y la revisión del corte registró este aspecto por pulir en [VERIFICACION.md](docs/VERIFICACION.md).
-- **Servicios y hardware no disponibles en esta verificación.** Probar Firebase AI Logic con un proyecto autorizado y App Check real. Probar la descarga e inferencia de modelos locales en un Android compatible con AICore y un iPhone compatible con Apple Intelligence. No se reportan como completadas.
-- **Pruebas físicas.** Repetir cámara, ubicación real, HEIC y permisos en iPhone físico, y GPS y cámara en Android físico. La evidencia actual de ubicación usa simulaciones.
-- **Recuperación multimedia ante terminación de proceso.** La asociación de una captura Android interrumpida con su perfil y personaje requiere prueba de muerte real de proceso y reanudación. Los tests y recorridos actuales no equivalen a esa condición.
-- **Respaldo iOS.** La base local puede incluirse en el respaldo del sistema. No se ha excluido porque requiere una migración segura de SQLite y archivos auxiliares. Android excluye la base de nuevas copias y transferencias según sus reglas.
-- **Experiencia de Astrolabio.** Ampliar preguntas naturales sobre atributos solo después de verificar fidelidad, ambigüedad y procedencia. Actualmente las respuestas generadas están acotadas y las fichas del catálogo o archivo son la fuente consultable.
+- **Astrolabio refinement.** After a contextual explanation, the previous text may remain visible when switching to Explore results, a dossier summary, or episodes. Fix and retest these transitions before considering the module complete. The selected APK includes contextual explanations. The review and refinement status are documented in [VERIFICACION.md](docs/VERIFICACION.md).
+- **Services and hardware not available for this verification.** Test Firebase AI Logic with an authorized project and real App Check. Test downloading and running local models on a compatible AICore Android device and an iPhone that supports Apple Intelligence. These checks are not reported as complete.
+- **Physical-device testing.** Repeat camera, real location, HEIC, and permission flows on a physical iPhone, and GPS and camera checks on physical Android hardware. Current location evidence uses simulation.
+- **Media recovery after process termination.** Android recovery must be tested through actual process death and resumption to confirm a pending capture remains linked to its original profile and character. Current tests and emulator runs do not cover that condition.
+- **iOS backup.** The local database may be included in system backups. It has not been excluded because doing so requires a safe migration for SQLite and its auxiliary files. Android excludes the database from new backups and transfers through its rules.
+- **Astrolabio experience.** Expand natural-language questions about attributes only after validating fidelity, ambiguity handling, and data provenance. Generated responses are currently bounded. Character records in the catalog or Archive remain the source data.
 
-Estas mejoras deben priorizarse según necesidad del producto y acceso a los entornos de verificación.
+Prioritize these improvements according to product needs and access to verification environments.
 
-## 13. Conclusiones
+## 13. Conclusion
 
-El trabajo resolvió el flujo solicitado de catálogo, expedientes separados y hallazgos con evidencia local, y lo respaldó con pruebas automatizadas, recorridos de simulación y verificación documentada por compilación. La arquitectura separa presentación, dominio y datos, y la interfaz adapta los componentes a cada sistema. Astrolabio amplía la aplicación mediante reglas, vistas A2UI y motores opcionales, con dependencias y límites explicitados.
+The project delivers the requested catalog, investigator-separated dossiers, and findings with locally stored evidence. It is supported by automated tests, simulator flows, and build-specific verification. The architecture separates presentation, domain, and data, and the interface adapts components to each platform. Astrolabio adds rules, A2UI views, and optional engines with explicit requirements and limitations.
 
-La entrega instala el APK definitivo identificado en la sección 11. Astrolabio aporta capacidades adicionales y su estado actual está descrito en [Limitaciones y posibles mejoras](#12-limitaciones-y-posibles-mejoras). La [matriz de verificación](docs/VERIFICACION.md) conserva la evidencia detallada y el [README](README.md) guía la instalación y el recorrido de la aplicación.
+Install the distribution APK identified in section 11. Astrolabio provides additional capabilities, with its status covered under [Limitations and future improvements](#12-limitations-and-future-improvements). The [verification matrix](docs/VERIFICACION.md) contains detailed evidence, and the [README](README.md) guides installation and use.
