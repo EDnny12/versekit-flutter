@@ -282,6 +282,7 @@ class CopilotController extends _$CopilotController {
       comparisonSecond: null,
       firstChoice: null,
       secondChoice: null,
+      assistantExplanation: null,
       surfaceRevision: state.surfaceRevision + 1,
       message: !ready
           ? 'No hay resultados visibles en Explorar en este momento.'
@@ -312,6 +313,7 @@ class CopilotController extends _$CopilotController {
       comparisonSecond: null,
       firstChoice: null,
       secondChoice: null,
+      assistantExplanation: null,
       summary:
           '${subject.name}: ${displayStatus(subject.status)} · ${displaySpecies(subject.species)}. Origen: ${displayCatalogName(subject.origin)}. Ubicación: ${displayCatalogName(subject.location)}.',
       surfaceRevision: state.surfaceRevision + 1,
@@ -361,6 +363,7 @@ class CopilotController extends _$CopilotController {
       comparisonSecond: null,
       firstChoice: null,
       secondChoice: null,
+      assistantExplanation: null,
       summary: episodes.isEmpty
           ? '${subject.name}: no hay episodios verificables en esta ficha.'
           : '${subject.name} aparece en los episodios registrados en el catálogo, números: ${episodes.join(', ')}.',

@@ -4,6 +4,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:versekit/core/errors/failure.dart';
 import 'package:versekit/features/research/domain/entities/character.dart';
+import 'package:versekit/features/research/domain/entities/composition_plan.dart';
 import 'package:versekit/features/research/domain/entities/research_models.dart';
 import 'package:versekit/features/research/domain/repositories/research_repository.dart';
 import 'package:versekit/features/research/presentation/providers/copilot_provider.dart';
@@ -46,6 +47,56 @@ ProviderContainer setup(CatalogRepository catalog) => ProviderContainer(
 );
 
 void main() {
+  test('view changes clear a prior public status explanation', () async {
+    for (final transition in ['explorer', 'summary', 'episodes']) {
+      final cloud = fixtures.ModelLedCloud()
+        ..result = const CompositionPlan(
+          layout: 'summary',
+          reverse: false,
+          statusInsight: 'single_alive',
+        );
+      final container = ProviderContainer(
+        overrides: [
+          localRepositoryProvider.overrideWith(
+            (ref) async => fixtures.PreferenceLocal(),
+          ),
+          catalogRepositoryProvider.overrideWith(
+            (ref) => NamedCatalog([fixtures.rick], [fixtures.morty]),
+          ),
+          cloudComposerProvider.overrideWith((ref) => cloud),
+          cloudConfiguredProvider.overrideWithValue(true),
+          knownOfflineProvider.overrideWithValue(() async => false),
+          publicConnectivityProvider.overrideWithValue(() async => true),
+        ],
+      );
+      final sub = container.listen(copilotControllerProvider(1), (_, _) {});
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      final controller = container.read(copilotControllerProvider(1).notifier);
+      await controller.submit('¿Está vivo Rick Sanchez?', [fixtures.rick]);
+      expect(
+        container.read(copilotControllerProvider(1)).assistantExplanation,
+        isNotNull,
+      );
+
+      switch (transition) {
+        case 'explorer':
+          controller.showExplorerResults([fixtures.rick], ready: true);
+        case 'summary':
+          controller.subjectSummary(fixtures.rick);
+        case 'episodes':
+          controller.subjectEpisodes(fixtures.rick);
+      }
+      expect(
+        container.read(copilotControllerProvider(1)).assistantExplanation,
+        isNull,
+        reason: '$transition should clear the previous explanation',
+      );
+    }
+  });
+
   test('unique exact names win over other matching names', () async {
     final catalog = NamedCatalog(
       [

@@ -8,9 +8,9 @@ VerseKit is a mobile app for exploring the public Rick and Morty catalog, keepin
 
 ## Try the app
 
-The release APK for installation is **`VerseKit.apk`**, version **1.0.0+1**, for Android 8 (API 26) or later. The APK is distributed separately from the source repository. If you have the project folder, the file is at `build/VerseKit.apk`.
+The release APK for installation is **`VerseKit.apk`**, version **1.0.1+2**, for Android 8 (API 26) or later. Download it from the GitHub release or use `build/VerseKit.apk` if you already have the distribution file in your project folder.
 
-[Download VerseKit.apk](https://github.com/EDnny12/versekit-flutter/releases/download/v1.0.0/VerseKit.apk)
+[Download VerseKit.apk](https://github.com/EDnny12/versekit-flutter/releases/download/v1.0.1/VerseKit.apk)
 
 ```sh
 adb install -r build/VerseKit.apk
@@ -22,7 +22,7 @@ If you downloaded the APK separately, run this command from its download folder:
 adb install -r VerseKit.apk
 ```
 
-You can also install it from Android's file manager. SHA-256: `93f42b23ef9b7c5fdbe06d4152e494be2dc37b028b67ffd20c1ae86c48a81b83`. The [verification matrix](docs/VERIFICACION.md) records the APK signature and metadata. `VerseKit-verificado.apk` is an earlier approved build.
+You can also install it from Android's file manager. SHA-256: `7ab2ef755d54582fd6054e828c05128fb966be15f9dffbcb66df34d1c3835b3b`. The [verification matrix](docs/VERIFICACION.md) records the APK signature and metadata.
 
 Demo sign-in is local. Use the fictional number `+1 202 555 0101` and code `2468`. To check investigator separation, sign in with `+1 202 555 0102` and save a different dossier. These values do not verify identity or send an SMS.
 
@@ -89,7 +89,7 @@ Astrolabio combines a rules-based assistant with verifiable results from the cat
 | On-device Android model | Gemini Nano requires a compatible device, AICore, and an available or prepared model. |
 | On-device iOS model | Foundation Models requires iOS 26 or later, Apple Intelligence-compatible hardware, and an enabled model. |
 
-Astrolabio extends VerseKit with hybrid intelligence capabilities. The demo APK supports the rules-based assistant without Firebase configuration. Contextual explanations are implemented for certain public queries. The module remains in development, with result transitions to refine and live Gemini responses to validate.
+The demo APK supports the rules-based assistant without Firebase configuration. Version 1.0.1 clears the previous contextual explanation when Astrolabio switches to Explore results, a dossier summary, or episodes. The three transitions are covered by a regression test with a simulated cloud provider. Live Gemini responses still need verification.
 
 Known limitations and future improvements are documented in [PLAN_DE_TRABAJO.md](PLAN_DE_TRABAJO.md) and [VERIFICACION.md](docs/VERIFICACION.md).
 
@@ -121,7 +121,7 @@ Flutter writes the generated APK to `build/app/outputs/flutter-apk/app-release.a
 
 ## Git and development conventions
 
-The local commit history is on `main` and primarily uses `fix:` messages, with `feat:`, `chore:`, and `docs:` also present. GitHub hosts the `v1.0.0` release. The Git Flow branch model below is a recommendation for future contributions.
+The local commit history is on `main` and primarily uses `fix:` messages, with `feat:`, `chore:`, and `docs:` also present. GitHub hosts the `v1.0.1` release. The Git Flow branch model below is a recommendation for future contributions.
 
 ### Branches
 
@@ -143,7 +143,7 @@ Useful types include `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `chore`,
 
 ### Versions
 
-When preparing a release, Semantic Versioning uses `MAJOR.MINOR.PATCH` to communicate breaking changes, backward-compatible features, and backward-compatible fixes. The `version` field in `pubspec.yaml` combines the app version and build number. The current value is `1.0.0+1`. There were no local version tags before this release.
+When preparing a release, Semantic Versioning uses `MAJOR.MINOR.PATCH` to communicate breaking changes, backward-compatible features, and backward-compatible fixes. The `version` field in `pubspec.yaml` combines the app version and build number. The current value is `1.0.1+2`.
 
 ## Documentation
 

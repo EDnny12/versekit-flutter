@@ -4,7 +4,7 @@
 
 VerseKit is a Flutter app for exploring the public Rick and Morty catalog and maintaining investigator-specific research dossiers. It supports character, episode, and location lookup, saves dossiers in SQLite, and records findings with a date, device location, and photograph. Locally saved records remain available offline. Atlas, Explore, and Archive form the primary workflow. Profile holds local identity and Astrolabio settings.
 
-Development proceeded incrementally, with automated tests, code reviews, and Android and iOS checks. The selected distribution build is `build/VerseKit.apk`, version `1.0.0+1`. It includes recent Astrolabio improvements. The module's current status and remaining work are summarized in [Limitations and future improvements](#12-limitations-and-future-improvements). The previously approved build, `build/VerseKit-verificado.apk`, is retained as a historical reference. The [verification matrix](docs/VERIFICACION.md) records evidence and scope by build.
+Development proceeded incrementally, with automated tests, code reviews, and Android and iOS checks. The selected distribution build is `build/VerseKit.apk`, version `1.0.1+2`. It clears previous contextual explanations when Astrolabio changes result views. The previously approved build, `build/VerseKit-verificado.apk`, is retained as a historical reference. The [verification matrix](docs/VERIFICACION.md) records evidence and scope by build.
 
 ## 2. Objectives and scope
 
@@ -54,7 +54,7 @@ Development was incremental. The environment and the catalog, persistence, and p
 
 Priorities favored dossier continuity, investigator isolation, permissions, and failure recovery before expanding Astrolabio. Review findings led to focused iterations, each followed by targeted tests and a check of affected behavior. Formatting, static analysis, automated tests, and builds were run. Product flows were also checked in Android emulators and the iOS simulator when available.
 
-The local Git history is on `main` and primarily uses `fix:` messages, with `feat:`, `chore:`, and `docs:` also present. GitHub hosts the `v1.0.0` release. The [README](README.md) describes Git Flow, Conventional Commits, pull requests, and Semantic Versioning as guidance for future contributions.
+The local Git history is on `main` and primarily uses `fix:` messages, with `feat:`, `chore:`, and `docs:` also present. GitHub hosts the `v1.0.1` release. The [README](README.md) describes Git Flow, Conventional Commits, pull requests, and Semantic Versioning as guidance for future contributions.
 
 Architecture reviews checked the boundaries between presentation, domain, and data. Code reviews covered contracts, concurrency, persistence, navigation, accessibility, and regressions. AI assisted with research, code generation, and reviews. Acceptance relied on tests and local behavioral evidence.
 
@@ -90,7 +90,7 @@ Atlas evolved through tests of framing, accessible targets, gestures, and persis
 
 Reviews of Atlas, Explore, Archive, Profile, and Astrolabio led to refinements to headers, translations, accessible labels, dossier context, filters, keyboard behavior, gestures, and persistence states. Recent changes include showing location and date in the finding editor and detail, retaining operation state when a picker is canceled, platform-appropriate refresh and pagination, Archive sorting, and clearer context in results.
 
-The source used to build the latest APK, `build/VerseKit.apk`, passed formatting, static analysis, and 465 automated tests. The review identified Astrolabio improvements still in progress, described in [Limitations and future improvements](#12-limitations-and-future-improvements). This APK was selected for distribution. The previously approved `build/VerseKit-verificado.apk` remains a historical reference. Hashes, tests, and the scope of each build are listed separately in `VERIFICACION.md`.
+The delivery review identified an Astrolabio result transition that retained a previous contextual explanation. Version 1.0.1 clears the explanation when showing Explore results, a dossier summary, or episodes. A regression test exercises all three transitions with a simulated cloud provider. [VERIFICACION.md](docs/VERIFICACION.md#current-build-verification) records the release checks and earlier device results.
 
 ## 8. Challenges and solutions
 
@@ -107,7 +107,7 @@ The source used to build the latest APK, `build/VerseKit.apk`, passed formatting
 
 The [verification matrix](docs/VERIFICACION.md) is the detailed source for commands, builds, metrics, acceptance criteria, and limitations. Results apply to the specific code and environment that produced them.
 
-- **Automated.** `./scripts/check.sh --base d4265d78a7cc3d1a4613a937bb3a0932ef5c461d all` passed formatting, static analysis, and 465 tests. A later run of `./scripts/check.sh --base HEAD flutter` also passed with 465 tests and clean analysis. Formatting checked 67 Dart files and found no changes needed. The suite covers contracts, controllers, SQLite, migrations, errors, isolation, persistence, simulated permissions, engine routing, A2UI, and UI regressions. An earlier approved build's source passed 458 tests. These counts belong to different repository states.
+- **Automated.** `./scripts/check.sh --base 358f7d9 all` passed formatting, static analysis, and 466 tests for version 1.0.1. The suite covers contracts, controllers, SQLite, migrations, errors, isolation, persistence, simulated permissions, engine routing, A2UI, and UI regressions. The 1.0.0 source passed 465 tests.
 - **Android.** Test builds were installed on an Android 16/API 36 emulator. Checks covered the catalog, saved dossiers after restarting in airplane mode, profile isolation, simulated and disabled location, denied and granted permission, virtual camera, canceled gallery selection, and offline reading of a finding with a synthetic photo. These runs do not verify physical GPS or camera hardware.
 - **iOS.** Two adaptive-navigation integration tests passed on an iPhone 17 simulator running iOS 27.2. A manual flow saved and reopened a finding with a JPEG, simulated location, and while-in-use permission. Simulator runs do not verify a physical camera, HEIC handling, or inference on a real iPhone.
 - **Offline and profiles.** The app was closed and reopened in airplane mode to read saved dossiers and findings. Different synthetic profiles were used to check isolation. Catalog details that were not previously downloaded still require connectivity.
@@ -137,16 +137,16 @@ Implementation status follows the [acceptance matrix](docs/VERIFICACION.md). “
 | Deliverable or result | Status |
 | --- | --- |
 | Repository | Flutter source code and project configuration in Git. The reviewed local history is on `main`. |
-| Selected distribution APK | `build/VerseKit.apk`, version `1.0.0+1`, package `com.ednny.versekit`, minimum Android 8/API 26, target API 36, and arm64-v8a, armeabi-v7a, and x86_64 architectures. SHA-256 `93f42b23ef9b7c5fdbe06d4152e494be2dc37b028b67ffd20c1ae86c48a81b83`. Demo APK v2 signature, certificate SHA-256 `8612f3539e13557de64845739972fd0fa08377d4d65c2b79797ef1ef696f5c76`. |
+| Selected distribution APK | `build/VerseKit.apk`, version `1.0.1+2`, package `com.ednny.versekit`, minimum Android 8/API 26, target API 36, and arm64-v8a, armeabi-v7a, and x86_64 architectures. SHA-256 `7ab2ef755d54582fd6054e828c05128fb966be15f9dffbcb66df34d1c3835b3b`. Demo APK v2 signature, certificate SHA-256 `8612f3539e13557de64845739972fd0fa08377d4d65c2b79797ef1ef696f5c76`. |
 | Earlier approved build | `build/VerseKit-verificado.apk`, version `1.0.0+1`, SHA-256 `dbf1d941ebcd3f9a99c6521cbdd11be2a0e59ea19c1af93cfaed8056975f4941`. Retained as evidence of approval for an earlier state. |
 | README | Installation and demo access, architecture, decisions, iOS considerations, app usage, and limitations. |
 | Work plan | This document preserves initial estimates, methodology, execution log, validation strategy, and acceptance status. |
 
-Both APKs show the same visible version, `1.0.0+1`. Install **`VerseKit.apk`**, identified by its SHA-256 in the table. APK artifacts are distributed separately from the Git repository.
+Install **`VerseKit.apk`** from the [v1.0.1 release](https://github.com/EDnny12/versekit-flutter/releases/tag/v1.0.1). The build number and SHA-256 distinguish it from earlier APKs.
 
 ## 12. Limitations and future improvements
 
-- **Astrolabio refinement.** After a contextual explanation, the previous text may remain visible when switching to Explore results, a dossier summary, or episodes. Fix and retest these transitions before considering the module complete. The selected APK includes contextual explanations. The review and refinement status are documented in [VERIFICACION.md](docs/VERIFICACION.md).
+- **APK 1.0.1 device checks.** The transition correction is covered by an automated test. Installation and manual scenarios for this exact APK remain pending. Earlier device runs are documented in [VERIFICACION.md](docs/VERIFICACION.md).
 - **Services and hardware not available for this verification.** Test Firebase AI Logic with an authorized project and real App Check. Test downloading and running local models on a compatible AICore Android device and an iPhone that supports Apple Intelligence. These checks are not reported as complete.
 - **Physical-device testing.** Repeat camera, real location, HEIC, and permission flows on a physical iPhone, and GPS and camera checks on physical Android hardware. Current location evidence uses simulation.
 - **Media recovery after process termination.** Android recovery must be tested through actual process death and resumption to confirm a pending capture remains linked to its original profile and character. Current tests and emulator runs do not cover that condition.
